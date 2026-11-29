@@ -14,10 +14,13 @@ to `right`).
 
 ## Usage
 
-1. Click the layers icon on the bar to open the flyout. Its three layers are
-   Arch (bottom), Omarchy (middle) and AUR (top). The icon turns solid when
-   any update (system or plugin) is pending, and while checking, the layers still being
-   checked pulse from the bottom up.
+1. Click the layers icon on the bar to open the flyout, or right-click it to
+   check without opening and get the result as a notification
+   ("N updates available"). Its three layers are Arch (bottom), Omarchy (middle)
+   and AUR (top), and each turns solid when that source has updates. A dot in
+   the corner means plugin updates are waiting (it pulses while they install).
+   While checking, the layers still being checked pulse from the bottom up.
+   Hover for a per-source count.
 2. Press **Check** (or `R`). Arch, Omarchy, AUR and your plugins are checked together,
    and each source ticks off as it finishes.
 3. Pending updates are listed by package name, repo and `old → new` version,
@@ -38,7 +41,9 @@ Notes:
 - Nothing is checked in the background; it only runs when you press **Check**,
   or when you open the flyout after pacman has installed something since the
   last check (so the list isn't stale after an update). For plugins this runs
-  `git fetch` in each plugin folder.
+  `git fetch` in each plugin folder. Once you've installed updates, the icon
+  clears by itself: when pacman's log changes, the pending list is compared
+  with the installed packages (local only, no network).
 - A plugin with local commits or edits can't be fast-forwarded, so it is
   hidden and left for you to update by hand. The eye button beside **PLUGINS**
   shows these plugins.

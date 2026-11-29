@@ -177,6 +177,37 @@ Panel {
     return "Checked " + d + (d === 1 ? " day ago" : " days ago")
   }
 
+  // Right-click on the bar: check, then report the result as a notification
+  // once both the system and plugin checks have finished.
+  property bool notifyWhenDone: false
+  function checkAndNotify() {
+    notifyWhenDone = true
+    check()
+    Qt.callLater(maybeNotify)  // in case nothing could start (e.g. already done)
+  }
+  onCheckingChanged: maybeNotify()
+  onPluginCheckingChanged: maybeNotify()
+  function maybeNotify() {
+    if (!notifyWhenDone || checking || pluginChecking) return
+    notifyWhenDone = false
+    var headline, body = ""
+    if (errorMessage !== "") {
+      headline = "Couldn't check for updates"
+      body = archError || aurError || errorMessage
+    } else if (total === 0) {
+      headline = "Up to date"
+      body = partial() ? "Some sources could not be checked" : "No updates available"
+    } else {
+      headline = Commons.I18n.formatNumber(total) + (total === 1 ? " update available" : " updates available")
+      var parts = [], names = { omarchy: "Omarchy", arch: "Arch", aur: "AUR" }
+      ;["omarchy", "arch", "aur"].forEach(function(s) { if (count(s) > 0) parts.push(names[s] + " " + count(s)) })
+      if (pluginTotal - pluginLocalCount > 0) parts.push("Plugins " + (pluginTotal - pluginLocalCount))
+      body = parts.join(" · ")
+    }
+    Quickshell.execDetached(["omarchy-notification-send", "--app-name", "Updates", "-g", "󰏗", headline, body])
+  }
+  function partial() { return aurFailed || archFailed }
+
   function check() {
     checkPlugins()
     if (checkProc.running) return
@@ -325,6 +356,49 @@ Panel {
       onStreamFinished: {
         var t = Number(String(text).trim()) * 1000
         if (t > root.lastCheckedMs && root.lastCheckedMs > 0 && !root.checking) root.check()
+      }
+    }
+  }
+
+  // Drop updates that are already installed (the shown versions no longer
+  // match), using only the local package db: no network, no new check. Runs
+  // when pacman's log changes while updates are pending, so the bar icon
+  // clears once you've updated, without opening the flyout.
+  property real prunedAtLogMs: 0
+  Timer {
+    interval: 60000
+    repeat: true
+    triggeredOnStart: true
+    running: root.systemTotal > 0 && !root.checking
+    onTriggered: if (!pacmanLogPoll.running) pacmanLogPoll.running = true
+  }
+  Process {
+    id: pacmanLogPoll
+    command: ["stat", "-c", "%Y", "/var/log/pacman.log"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var t = Number(String(text).trim()) * 1000
+        if (t > root.lastCheckedMs && t !== root.prunedAtLogMs && !installedQuery.running) {
+          root.prunedAtLogMs = t
+          installedQuery.running = true
+        }
+      }
+    }
+  }
+  Process {
+    id: installedQuery
+    command: ["pacman", "-Q"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        if (root.checking || root.updates.length === 0) return
+        var installed = {}
+        var lines = String(text).split("\n")
+        for (var i = 0; i < lines.length; i++) {
+          var sp = lines[i].indexOf(" ")
+          if (sp > 0) installed[lines[i].slice(0, sp)] = lines[i].slice(sp + 1)
+        }
+        var still = root.updates.filter(function(u) { return installed[u.name] === u.from })
+        if (still.length !== root.updates.length) root.updates = still
       }
     }
   }

@@ -9,6 +9,21 @@ Column {
   id: view
 
   property var ctl: null
+
+  // One clock drives the loading bar and every skeleton's shimmer. They all
+  // span the view's full width, so sharing x makes them move as one band.
+  property real sweepPhase: 0
+  readonly property real sweepWidth: width * 0.35
+  readonly property real sweepX: -sweepWidth + sweepPhase * (width + sweepWidth)
+  NumberAnimation on sweepPhase {
+    running: view.live && !Style.reduceMotion
+      && (view.phase === "checking" || (!!view.ctl && view.ctl.pluginChecking))
+    from: 0
+    to: 1
+    duration: 1200
+    loops: Animation.Infinite
+    onRunningChanged: if (!running) view.sweepPhase = 0
+  }
   // The flyout's window hides rather than unloading this view, so `visible`
   // stays true while closed; gate looping animations on this instead.
   readonly property bool live: visible && !!ctl && ctl.opened === true
@@ -137,20 +152,14 @@ Column {
 
     Rectangle {
       id: shimmer
-      width: parent.width * 0.4
+      x: view.sweepX
+      width: view.sweepWidth
       height: parent.height
       gradient: Gradient {
         orientation: Gradient.Horizontal
         GradientStop { position: 0.0; color: "transparent" }
         GradientStop { position: 0.5; color: Util.alpha(view.fg, 0.06) }
         GradientStop { position: 1.0; color: "transparent" }
-      }
-      NumberAnimation on x {
-        running: skel.visible && view.live && !Style.reduceMotion
-        from: -shimmer.width
-        to: skel.width
-        duration: 1300
-        loops: Animation.Infinite
       }
     }
   }
@@ -714,17 +723,11 @@ Column {
     Rectangle {
       id: sweep
       visible: view.phase === "checking"
-      width: parent.width * 0.3
+      x: view.sweepX
+      width: view.sweepWidth
       height: parent.height
       radius: height / 2
       color: Commons.Color.accent
-      NumberAnimation on x {
-        running: sweep.visible && view.live && !Style.reduceMotion
-        from: -sweep.width
-        to: sweep.parent.width
-        duration: 1100
-        loops: Animation.Infinite
-      }
     }
 
     // Segments fill the bar exactly: a small repo keeps a minimum width that
