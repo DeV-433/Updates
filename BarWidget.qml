@@ -53,7 +53,7 @@ BarWidget {
       StackIcon {
         readonly property var panel: panelLoader.item
         color: button.foreground
-        filled: !!panel && panel.systemTotal > 0
+        filled: !!panel && panel.total > 0
         checking: !!panel && panel.checking
         archDone: !!panel && panel.archDone
         aurDone: !!panel && panel.aurDone

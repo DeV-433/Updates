@@ -16,14 +16,14 @@ to `right`).
 
 1. Click the layers icon on the bar to open the flyout. Its three layers are
    Arch (bottom), Omarchy (middle) and AUR (top). The icon turns solid when
-   any system update is pending, and while checking, the layers still being
+   any update (system or plugin) is pending, and while checking, the layers still being
    checked pulse from the bottom up.
-2. Press **Check**. Arch, Omarchy, AUR and your plugins are checked together,
+2. Press **Check** (or `R`). Arch, Omarchy, AUR and your plugins are checked together,
    and each source ticks off as it finishes.
 3. Pending updates are listed by package name, repo and `old → new` version,
    with the changed part of the new version highlighted. A colored bar shows
    the split between repos, and the breakdown beside the count filters the
-   list by repo.
+   list by repo (or press `1` Omarchy, `2` Arch, `3` AUR, `0` all).
 4. Click **Install N system updates** to launch the Omarchy update in a floating
    terminal.
 5. Below that, the **Plugins** section lists every plugin installed with
@@ -35,14 +35,19 @@ to `right`).
 
 Notes:
 
-- Nothing is checked in the background; it only runs when you press **Check**.
-  For plugins this runs `git fetch` in each plugin folder.
+- Nothing is checked in the background; it only runs when you press **Check**,
+  or when you open the flyout after pacman has installed something since the
+  last check (so the list isn't stale after an update). For plugins this runs
+  `git fetch` in each plugin folder.
 - A plugin with local commits or edits can't be fast-forwarded, so it is
   hidden and left for you to update by hand. The eye button beside **PLUGINS**
   shows these plugins.
-- Plugin results are cached in `~/.cache/omarchy-updatecheck/plugins.tsv`, so
-  they survive the shell reload an update causes.
-- If Arch or AUR can't be checked, the flyout says so instead of showing "up to date".
+- Results are cached in `~/.cache/omarchy-updatecheck/` (`system.tsv`,
+  `plugins.tsv`), so they survive the shell reload a plugin update causes.
+- If Arch or AUR can't be checked, the flyout says so, with the reason, instead
+  of showing "up to date".
+- AUR packages that `omarchy-update` skips (such as `gcc14`) aren't listed,
+  since installing would never update them.
 - When a kernel (including `linux-omarchy`) or kernel headers, systemd, glibc,
   Hyprland, CPU microcode or NVIDIA driver update is pending, the flyout says
   to reboot afterwards and marks those packages.

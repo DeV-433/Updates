@@ -1,42 +1,83 @@
 #!/bin/bash
 # Prints one tab-separated line per pending update: source<TAB>name<TAB>old<TAB>new
 # source is arch, omarchy or aur. A source that could not be checked prints
-# "error<TAB>arch" or "error<TAB>aur" instead. "done<TAB>arch" / "done<TAB>aur"
-# mark each source finishing, so the flyout can show progress.
+# "error<TAB>arch<TAB>reason" or "error<TAB>aur<TAB>reason" instead.
+# "done<TAB>arch" / "done<TAB>aur" mark each source finishing, so the flyout
+# can show progress.
+#
+# On success the result (with a "checked<TAB>epoch" line first) is also saved
+# to the state file, so it survives a shell reload.
 # Exits 1 only if nothing could be checked.
 set -u
-declare -A omarchy_pkgs
-while read -r _ name _; do omarchy_pkgs[$name]=1; done < <(pacman -Sl omarchy 2>/dev/null)
+
+STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-updatecheck"
+STATE="$STATE_DIR/system.tsv"
+mkdir -p "$STATE_DIR"
+
+# Strip tabs/newlines so a field can't break the line format.
+clean() { local v=${1//[$'\t\r\n']/}; printf '%s' "${v:0:$2}"; }
+
+result=()
+emit() { printf '%s\n' "$1"; result+=("$1"); }
 
 ok=0
-# checkupdates syncs a private copy of the db, so it needs no root.
+# checkupdates syncs a private copy of the db, so it needs no root. It already
+# drops packages pacman would ignore (IgnorePkg/IgnoreGroup).
 # Exit 0 = updates, 2 = none, anything else = failure.
-out=$(checkupdates --nocolor 2>/dev/null); rc=$?
+errfile=$(mktemp)
+trap 'rm -f "$errfile" "$STATE.new"' EXIT
+out=$(timeout 120 checkupdates --nocolor 2>"$errfile"); rc=$?
 if (( rc == 0 || rc == 2 )); then
   ok=1
-  while read -r name old _ new; do
-    [[ -z ${name:-} ]] && continue
+  # Classify against the db checkupdates just synced, so packages new to the
+  # omarchy repo aren't labelled Arch; fall back to the system db.
+  db="${CHECKUPDATES_DB:-${TMPDIR:-/tmp}/checkup-db-${UID}/}"
+  declare -A omarchy_pkgs
+  repo=$(pacman -Sl omarchy --dbpath "$db" 2>/dev/null) || repo=$(pacman -Sl omarchy 2>/dev/null)
+  while read -r _ name _; do [[ -n ${name:-} ]] && omarchy_pkgs[$name]=1; done <<<"$repo"
+  while read -r name old _ new _; do
+    [[ -z ${name:-} || -z ${new:-} ]] && continue
     if [[ -n ${omarchy_pkgs[$name]:-} ]]; then src=omarchy; else src=arch; fi
-    printf '%s\t%s\t%s\t%s\n' "$src" "$name" "$old" "$new"
+    emit "$src"$'\t'"$name"$'\t'"$old"$'\t'"$new"
   done <<<"$out"
 else
-  printf 'error\tarch\n'
+  if (( rc == 124 )); then reason="Timed out reaching the mirrors"
+  else reason=$(grep -m1 -v '^\s*$' "$errfile" | sed -E 's/^==> (ERROR: )?//'); fi
+  emit "error"$'\t'"arch"$'\t'"$(clean "${reason:-checkupdates failed}" 120)"
 fi
 printf 'done\tarch\n'
 
 if command -v yay >/dev/null; then
+  # omarchy-update skips some AUR packages (yay -Sua --ignore ...); leave them
+  # out so they don't show as pending forever.
+  declare -A aur_skip
+  if f=$(command -v omarchy-update-aur-pkgs); then
+    skip=$(sed -nE 's/.*yay -Sua.*--ignore[ =]([^ ]+).*/\1/p' "$f" | head -n1)
+    IFS=, read -ra skip_list <<<"$skip"
+    for s in "${skip_list[@]}"; do aur_skip[$s]=1; done
+  fi
   # yay -Qua exits 1 with no output when there is nothing to update, so only
   # treat a timeout/crash (or output that is not version lines) as a failure.
-  aur=$(timeout 60 yay -Qua 2>/dev/null); rc=$?
+  aur=$(timeout 60 yay -Qua 2>"$errfile"); rc=$?
   if (( rc == 0 )) || { (( rc == 1 )) && [[ -z $aur ]]; }; then
     ok=1
-    while read -r name old _ new; do
-      [[ -z ${name:-} ]] && continue
-      printf 'aur\t%s\t%s\t%s\n' "$name" "$old" "$new"
+    while read -r name old _ new rest; do
+      [[ -z ${name:-} || -z ${new:-} ]] && continue
+      [[ -n ${aur_skip[$name]:-} || ${rest:-} == *[Ii]gnored* ]] && continue
+      emit "aur"$'\t'"$name"$'\t'"$old"$'\t'"$new"
     done <<<"$aur"
   else
-    printf 'error\taur\n'
+    if (( rc == 124 )); then reason="Timed out reaching the AUR"
+    else reason=$(grep -m1 -v '^\s*$' "$errfile" | sed -E 's/^(-> |error: )//'); fi
+    emit "error"$'\t'"aur"$'\t'"$(clean "${reason:-yay failed}" 120)"
   fi
 fi
 printf 'done\taur\n'
+
 (( ok )) || exit 1
+
+{
+  printf 'checked\t%s\n' "$(date +%s)"
+  (( ${#result[@]} )) && printf '%s\n' "${result[@]}"
+} >"$STATE.new" && mv "$STATE.new" "$STATE"
+exit 0

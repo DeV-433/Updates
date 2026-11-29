@@ -268,6 +268,25 @@ Column {
       }
     }
   }
+  // Fades the bottom edge of a list that has more rows below, so it's clear
+  // it scrolls.
+  component ScrollFade: Rectangle {
+    property Flickable flick: null
+    readonly property bool more: !!flick && flick.contentHeight > flick.height + 1
+      && flick.contentY + flick.height < flick.contentHeight - 1
+    x: flick ? flick.x : 0
+    y: flick ? flick.y + flick.height - height : 0
+    width: flick ? flick.width : 0
+    height: Style.space(24)
+    opacity: more ? 1 : 0
+    visible: opacity > 0
+    Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
+    gradient: Gradient {
+      GradientStop { position: 0.0; color: "transparent" }
+      GradientStop { position: 1.0; color: Commons.Color.popups.background }
+    }
+  }
+
   readonly property int radius: Math.min(Style.cornerRadius, Style.space(8))
   readonly property int total: ctl ? ctl.systemTotal : 0
   readonly property bool partial: ctl ? (ctl.aurFailed || ctl.archFailed) : false
@@ -340,7 +359,11 @@ Column {
     pluginMap = rowMap(pluginMap, pluginModel, ctl ? ctl.pluginUpdates : [], pluginKey)
     syncModel(pluginModel, shownPlugins.map(pluginKey))
   }
-  onShownChanged: syncPkgs()
+  onShownChanged: {
+    // Fall back to "all" when the chosen repo has nothing left in it.
+    if (filter !== "all" && shown.length === 0 && ctl && ctl.updates.length > 0) { filter = "all"; return }
+    syncPkgs()
+  }
   onShownPluginsChanged: syncPlugins()
   Component.onCompleted: { syncPkgs(); syncPlugins() }
 
@@ -353,8 +376,13 @@ Column {
     NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180) }
   }
 
-  // Fall back to "all" when the chosen repo has nothing left in it.
-  onTotalChanged: if (filter !== "all" && ctl && ctl.count(filter) === 0) filter = "all"
+  // Keyboard filter (Panel.qml): 1/2/3 pick a repo, 0 shows all.
+  function filterKey(t) {
+    if (!ctl || phase !== "pending") return
+    var src = { "1": "omarchy", "2": "arch", "3": "aur" }[t]
+    if (t === "0") filter = "all"
+    else if (src && ctl.count(src) > 0) filter = filter === src ? "all" : src
+  }
 
   width: parent ? parent.width : 0
   spacing: Style.space(12)
@@ -385,8 +413,9 @@ Column {
         width: parent.width
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        text: view.ctl && view.ctl.agoText() !== "" && !view.ctl.checking && !view.ctl.pluginChecking
-          ? view.ctl.agoText() : "Arch · Omarchy · AUR · Plugins"
+        // The checking hero already lists the sources, so keep the last check
+        // time here while a new one runs.
+        text: view.ctl && view.ctl.agoText() !== "" ? view.ctl.agoText() : "Arch · Omarchy · AUR · Plugins"
         color: view.fg
         opacity: 0.7
         font.family: Style.font.family
@@ -508,9 +537,9 @@ Column {
           visible: view.phase !== "checking"
           textFormat: Text.PlainText
           wrapMode: Text.Wrap
-          text: view.phase === "clean" ? (view.partial ? "Some sources could not be checked" : "Your system is up to date")
-            : view.phase === "error" ? (view.ctl ? view.ctl.errorMessage : "")
-            : "Press Check to look for updates"
+          text: view.phase === "clean" ? (view.partial ? "No updates in the sources that were checked" : "Your system is up to date")
+            : view.phase === "error" ? (!view.ctl ? "" : view.ctl.archError || view.ctl.aurError || view.ctl.errorMessage)
+            : "Press Check (or R) to look for updates"
           color: view.muted
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
@@ -695,21 +724,49 @@ Column {
       }
     }
 
-    Row {
+    // Segments fill the bar exactly: a small repo keeps a minimum width that
+    // comes out of the largest one, and the gaps only sit between segments.
+    Item {
+      id: split
       visible: view.phase === "pending"
       anchors.fill: parent
-      spacing: Style.space(2)
+      readonly property real gap: Style.space(2)
+      readonly property var segments: {
+        var srcs = ["omarchy", "arch", "aur"], present = []
+        for (var i = 0; i < srcs.length; i++) {
+          var n = view.ctl ? view.ctl.count(srcs[i]) : 0
+          if (n > 0) present.push({ src: srcs[i], n: n })
+        }
+        var avail = width - gap * Math.max(0, present.length - 1), minW = Style.space(4)
+        var total = 0, big = 0
+        for (var j = 0; j < present.length; j++) total += present[j].n
+        for (var k = 0; k < present.length; k++) {
+          present[k].w = total > 0 ? Math.max(minW, avail * present[k].n / total) : 0
+          if (present[k].w > present[big].w) big = k
+        }
+        var sum = 0
+        for (var m = 0; m < present.length; m++) sum += present[m].w
+        if (present.length) present[big].w -= sum - avail
+        var out = {}, x = 0
+        for (var q = 0; q < present.length; q++) {
+          out[present[q].src] = { x: x, w: present[q].w }
+          x += present[q].w + gap
+        }
+        return out
+      }
       Repeater {
         model: ["omarchy", "arch", "aur"]
         Rectangle {
           required property string modelData
-          readonly property int n: view.ctl ? view.ctl.count(modelData) : 0
-          visible: n > 0
+          readonly property var seg: split.segments[modelData] || null
+          visible: !!seg
+          x: seg ? seg.x : 0
+          width: seg ? seg.w : 0
           height: parent.height
-          width: view.total > 0 ? Math.max(Style.space(4), (parent.width - Style.space(4)) * n / view.total) : 0
           radius: height / 2
           color: view.ctl ? view.ctl.repoColor(modelData) : view.fg
           opacity: view.filter === "all" || view.filter === modelData ? 1 : 0.3
+          Behavior on x { NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
           Behavior on width { NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
           Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
         }
@@ -729,7 +786,9 @@ Column {
     message: !view.ctl ? ""
       : view.ctl.aurFailed && view.ctl.archFailed ? "Arch and AUR checks failed"
       : view.ctl.aurFailed ? "AUR check failed · AUR updates are not shown"
+        + (view.ctl.aurError ? "\n" + view.ctl.aurError : "")
       : "Arch check failed · Arch and Omarchy updates are not shown"
+        + (view.ctl.archError ? "\n" + view.ctl.archError : "")
   }
 
   Skeleton {
@@ -836,6 +895,7 @@ Column {
         }
       }
     }
+    ScrollFade { flick: list }
   }
 
   // ── Footer ────────────────────────────────────────────────────────────
@@ -991,7 +1051,8 @@ Column {
   // Plugins that could not be fetched.
   NoticeLine {
     visible: !!view.ctl && view.ctl.pluginErrors.length > 0 && !view.ctl.pluginChecking
-    message: view.ctl ? "Couldn't reach " + view.ctl.pluginErrors.join(", ") + " · not shown" : ""
+    message: view.ctl ? "Couldn't reach " + view.ctl.pluginErrors.map(function(e) { return e.name }).join(", ")
+      + " · not shown" : ""
     tone: view.danger
   }
 
@@ -1113,7 +1174,7 @@ Column {
             visible: pluginRow.st !== "pending"
             textFormat: Text.PlainText
             text: pluginRow.st === "updating" ? "Installing…"
-              : pluginRow.st === "failed" ? "Install failed · retry"
+              : pluginRow.st === "failed" ? "Install failed"
               : pluginRow.st === "blocked" ? "Local changes · update manually"
               : pluginRow.st === "diverged" ? "Local commits · update manually"
               : ""
@@ -1137,7 +1198,9 @@ Column {
             opacity: pluginRow.st !== "updating" ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
-            enabled: !pluginRow.stuck
+            // Not while plugins are being checked: the check would overwrite
+            // the install's progress when it finishes.
+            enabled: !pluginRow.stuck && !pluginSection.checking
             iconText: pluginRow.st === "failed" ? "󰑐" : pluginRow.stuck ? "󰀪" : "󰇚"
             foreground: pluginRow.st === "pending" ? view.fg : pluginRow.tint
             hoverColor: pluginRow.tint
@@ -1170,6 +1233,7 @@ Column {
         }
       }
     }
+    ScrollFade { flick: pluginList }
   }
 
   Button {
@@ -1177,12 +1241,16 @@ Column {
     visible: pluginSection.n > 0
     enabled: !!view.ctl && view.ctl.pluginUpdatable.length > 0 && !view.ctl.pluginChecking
     bordered: true
-    iconText: view.ctl && view.ctl.pluginBusy ? "󰓦" : "󰇚"
-    iconSpinning: !!view.ctl && view.ctl.pluginBusy
+    // Spins only when everything left is installing; otherwise it offers the rest.
+    readonly property bool allBusy: !!view.ctl && view.ctl.pluginBusy && view.ctl.pluginUpdatable.length === 0
+    readonly property int remaining: view.ctl ? view.ctl.pluginUpdatable.length : 0
+    readonly property string more: view.ctl && view.ctl.pluginBusy ? " more" : ""
+    iconText: allBusy ? "󰓦" : "󰇚"
+    iconSpinning: allBusy
     text: !view.ctl ? ""
-      : view.ctl.pluginBusy && view.ctl.pluginUpdatable.length === 0 ? "Installing plugin updates…"
-      : view.ctl.pluginUpdatable.length === 1 ? "Install 1 plugin update"
-      : "Install " + Commons.I18n.formatNumber(view.ctl.pluginUpdatable.length) + " plugin updates"
+      : allBusy ? "Installing plugin updates…"
+      : remaining === 1 ? "Install 1" + more + " plugin update"
+      : "Install " + Commons.I18n.formatNumber(remaining) + more + " plugin updates"
     onClicked: if (view.ctl) view.ctl.updateAllPlugins()
   }
 }

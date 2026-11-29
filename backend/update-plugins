@@ -35,10 +35,17 @@ done
 
 for id in "${ids[@]}"; do set_status "$id" updating; done
 
+# One run at a time, and never during check-plugins: a second click waits
+# here for the first run (its rows already show "updating").
+exec 8>"$STATE_DIR/run.lock"
+flock 8
+# A check that finished while we waited rewrote the file; mark them again.
+for id in "${ids[@]}"; do set_status "$id" updating; done
+
 updated=() failed=()
 for id in "${ids[@]}"; do
   dir="$PLUGINS_DIR/$id"
-  if ! timeout 60 git -C "$dir" fetch --quiet origin HEAD; then
+  if ! timeout 60 git -C "$dir" fetch --quiet origin HEAD 8>&-; then
     set_status "$id" failed; failed+=("$id"); continue
   fi
   if [[ $(git -C "$dir" rev-parse HEAD) == $(git -C "$dir" rev-parse FETCH_HEAD) ]]; then
@@ -48,7 +55,8 @@ for id in "${ids[@]}"; do
     set_status "$id" blocked; failed+=("$id"); continue
   fi
   if ! omarchy-plugin-validate "$dir" >/dev/null 2>&1; then
-    git -C "$dir" reset --hard ORIG_HEAD >/dev/null
+    # --keep, not --hard: uncommitted edits carried through the merge survive.
+    git -C "$dir" reset --keep ORIG_HEAD >/dev/null 2>&1 || git -C "$dir" reset --hard ORIG_HEAD >/dev/null
     set_status "$id" failed; failed+=("$id"); continue
   fi
   set_status "$id" ""
@@ -56,14 +64,14 @@ for id in "${ids[@]}"; do
 done
 
 if (( ${#updated[@]} )); then
-  omarchy-shell shell reloadPlugins >/dev/null 2>&1
+  omarchy-shell shell reloadPlugins >/dev/null 2>&1 8>&-
 fi
 
 if (( ${#failed[@]} )); then
   omarchy-notification-send "Plugin updates" \
-    "Updated ${#updated[@]}, failed ${#failed[@]}: ${failed[*]}" >/dev/null 2>&1
+    "Updated ${#updated[@]}, failed ${#failed[@]}: ${failed[*]}" >/dev/null 2>&1 8>&-
 elif (( ${#updated[@]} )); then
   omarchy-notification-send "Plugin updates" \
-    "Updated ${#updated[@]} plugin$( (( ${#updated[@]} == 1 )) || echo s): ${updated[*]}" >/dev/null 2>&1
+    "Updated ${#updated[@]} plugin$( (( ${#updated[@]} == 1 )) || echo s): ${updated[*]}" >/dev/null 2>&1 8>&-
 fi
 (( ${#failed[@]} == 0 ))

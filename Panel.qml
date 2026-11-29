@@ -18,6 +18,9 @@ Panel {
   property var updates: []
   property bool aurFailed: false
   property bool archFailed: false
+  // Why a source failed, from the backend's stderr (may be empty).
+  property string archError: ""
+  property string aurError: ""
   property real lastCheckedMs: 0
   property real nowMs: Date.now()
   readonly property int systemTotal: updates.length
@@ -41,8 +44,10 @@ Panel {
     for (var i = 0; i < pluginUpdates.length; i++) if (pluginUpdates[i].status === "updating") return true
     return false
   }
-  readonly property string pluginStatePath:
-    (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-updatecheck/plugins.tsv"
+  readonly property string stateDir:
+    (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-updatecheck"
+  readonly property string pluginStatePath: stateDir + "/plugins.tsv"
+  readonly property string systemStatePath: stateDir + "/system.tsv"
 
   function backendPath(name) {
     return String(Qt.resolvedUrl("backend/" + name)).replace(/^file:\/\//, "")
@@ -66,6 +71,7 @@ Panel {
 
   function checkPlugins() {
     if (checkPluginsProc.running || pluginBusy) return
+    pluginRecoverPending = false
     pluginFetchTotal = 0
     pluginFetchDone = 0
     pluginChecking = true
@@ -92,7 +98,8 @@ Panel {
     for (var i = 0; i < lines.length && out.length < 500; i++) {
       var f = lines[i].split("\t")
       if (f[0] === "checked" && f.length === 2) checkedAt = Number(f[1]) * 1000 || 0
-      else if (f[0] === "error" && f.length === 2) errs.push(f[1].slice(0, 100))
+      else if (f[0] === "error" && f.length >= 2)
+        errs.push({ id: f[1].slice(0, 100), name: (f[2] || f[1]).slice(0, 80) })
       else if (f[0] === "plugin" && f.length === 7
                && ["pending", "updating", "failed", "blocked", "diverged"].indexOf(f[6]) >= 0)
         out.push({ id: f[1].slice(0, 100), name: f[2].slice(0, 80), from: f[3].slice(0, 40),
@@ -102,6 +109,17 @@ Panel {
     pluginErrors = errs
     pluginCheckedMs = checkedAt
     nowMs = Date.now()
+    // An "updating" left behind by an update that died would block the
+    // section for good; on first load ask the backend to clear it if nothing
+    // is running (while busy, the poll below re-asks every few seconds).
+    if (!pluginStateSeen) { pluginStateSeen = true; if (pluginBusy) recoverPlugins() }
+  }
+  property bool pluginStateSeen: false
+
+  property bool pluginRecoverPending: false
+  function recoverPlugins() {
+    if (recoverProc.running || checkPluginsProc.running) { pluginRecoverPending = true; return }
+    recoverProc.running = true
   }
   readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
 
@@ -113,6 +131,9 @@ Panel {
 
   function open() {
     nowMs = Date.now()
+    // Something was installed since the last check (Install, or pacman by
+    // hand): the shown list is stale, so check again.
+    if (lastCheckedMs > 0 && !checking) pacmanLogStat.running = true
     root.controller.show()
     Qt.callLater(function() { if (root.opened) keyCatcher.forceActiveFocus() })
   }
@@ -139,7 +160,9 @@ Panel {
     if (m < 1) return "Checked just now"
     if (m < 60) return "Checked " + m + " min ago"
     var h = Math.floor(m / 60)
-    return "Checked " + h + (h === 1 ? " hour ago" : " hours ago")
+    if (h < 24) return "Checked " + h + (h === 1 ? " hour ago" : " hours ago")
+    var d = Math.floor(h / 24)
+    return "Checked " + d + (d === 1 ? " day ago" : " days ago")
   }
 
   function check() {
@@ -160,9 +183,10 @@ Panel {
     var aurBad = false, archBad = false
     for (var i = 0; i < lines.length && out.length < 2000; i++) {
       var f = lines[i].split("\t")
-      if (f.length === 2 && f[0] === "error") {
-        if (f[1] === "aur") aurBad = true
-        else if (f[1] === "arch") archBad = true
+      if (f.length >= 2 && f[0] === "error") {
+        var why = (f[2] || "").slice(0, 120)
+        if (f[1] === "aur") { aurBad = true; aurError = why }
+        else if (f[1] === "arch") { archBad = true; archError = why }
         continue
       }
       if (f.length !== 4 || ["arch", "omarchy", "aur"].indexOf(f[0]) < 0) continue
@@ -170,9 +194,23 @@ Panel {
     }
     aurFailed = aurBad
     archFailed = archBad
+    if (!aurBad) aurError = ""
+    if (!archBad) archError = ""
     var rank = { omarchy: 0, arch: 1, aur: 2 }
     out.sort(function(a, b) { return rank[a.source] - rank[b.source] || (a.name < b.name ? -1 : 1) })
     return out
+  }
+
+  // The saved result of the last successful check, so a shell reload (which
+  // every plugin update causes) doesn't lose it.
+  function loadSystemState(raw) {
+    if (checking) return
+    var m = String(raw).match(/^checked\t(\d+)$/m)
+    if (!m) return
+    updates = parse(raw)
+    checked = true
+    lastCheckedMs = Number(m[1]) * 1000
+    nowMs = Date.now()
   }
 
   function runUpdate() {
@@ -184,9 +222,38 @@ Panel {
   // palette straight from its colors.toml. Re-read on every open so a theme
   // switch shows up. Only #rrggbb values are accepted.
   property var palette: ({})
+  // Omarchy takes the accent; Arch and AUR each take whichever of their
+  // candidate colors stands furthest from the ones already used, so the three
+  // stay apart even in themes where e.g. blue or magenta is the accent.
+  function hexRgb(h) {
+    return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]
+  }
+  function colorDistance(a, b) {
+    var x = hexRgb(a), y = hexRgb(b)
+    var rm = (x[0] + y[0]) / 2, dr = x[0] - y[0], dg = x[1] - y[1], db = x[2] - y[2]
+    return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db)
+  }
+  function pickDistinct(candidates, used) {
+    var best = "", bestD = -1
+    for (var i = 0; i < candidates.length; i++) {
+      var c = palette[candidates[i]]
+      if (!c) continue
+      var d = Infinity
+      for (var j = 0; j < used.length; j++) d = Math.min(d, colorDistance(c, used[j]))
+      if (d > bestD) { bestD = d; best = c }
+    }
+    return best
+  }
+  readonly property var repoColors: {
+    var omarchy = palette.accent || ""
+    var used = omarchy ? [omarchy] : []
+    var arch = pickDistinct(["magenta", "blue", "cyan"], used)
+    if (arch) used.push(arch)
+    var aur = pickDistinct(["green", "yellow", "orange"], used)
+    return { omarchy: omarchy, arch: arch, aur: aur }
+  }
   function repoColor(src) {
-    var key = src === "omarchy" ? "accent" : src === "arch" ? "magenta" : "green"
-    var v = palette[key]
+    var v = repoColors[src]
     return v ? v : (src === "aur" ? Commons.Color.urgent : Commons.Color.accent)
   }
   function paletteColor(key, fallback) { return palette[key] ? palette[key] : fallback }
@@ -233,6 +300,34 @@ Panel {
   }
 
   FileView {
+    id: systemState
+    path: root.systemStatePath
+    printErrors: false
+    onLoaded: root.loadSystemState(text())
+  }
+
+  Process {
+    id: pacmanLogStat
+    command: ["stat", "-c", "%Y", "/var/log/pacman.log"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var t = Number(String(text).trim()) * 1000
+        if (t > root.lastCheckedMs && root.lastCheckedMs > 0 && !root.checking) root.check()
+      }
+    }
+  }
+
+  // check-plugins --recover: turns a stale "updating" into "failed" when no
+  // update is actually running.
+  Process {
+    id: recoverProc
+    command: [root.backendPath("check-plugins"), "--recover"]
+    stdout: StdioCollector {
+      onStreamFinished: if (String(text).indexOf("recovered") >= 0) pluginState.reload()
+    }
+  }
+
+  FileView {
     id: pluginState
     path: root.pluginStatePath
     printErrors: false
@@ -248,7 +343,12 @@ Panel {
     interval: 1000
     repeat: true
     running: root.pluginBusy
-    onTriggered: pluginState.reload()
+    property int ticks: 0
+    onRunningChanged: ticks = 0
+    onTriggered: {
+      pluginState.reload()
+      if (++ticks % 5 === 0) root.recoverPlugins()
+    }
   }
 
   Process {
@@ -258,7 +358,11 @@ Panel {
       waitForEnd: false
       onDataChanged: root.scanPluginProgress(text)
     }
-    onExited: { root.pluginChecking = false; pluginState.reload() }
+    onExited: {
+      root.pluginChecking = false
+      pluginState.reload()
+      if (root.pluginRecoverPending) { root.pluginRecoverPending = false; root.recoverPlugins() }
+    }
   }
 
   KeyboardPanel {
@@ -276,6 +380,12 @@ Panel {
       anchors.fill: parent
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
+      // r: check · 1/2/3: filter by Omarchy/Arch/AUR · 0: show all
+      onTextKey: function(t, modifiers) {
+        if (modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
+        if (t === "r" || t === "R") { if (!root.checking && !root.pluginChecking) root.check() }
+        else content.filterKey(t)
+      }
     }
 
     UpdatesView {
