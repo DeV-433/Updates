@@ -85,6 +85,9 @@ Panel {
     pluginUpdates = pluginUpdates.map(function(p) {
       return valid.indexOf(p.id) >= 0 ? Object.assign({}, p, { status: "updating" }) : p
     })
+    // Forget the last file contents so the next read replaces these optimistic
+    // marks even if the script never touches the file.
+    pluginStateRaw = "\u0000"
     // Detached: pulling a plugin reloads every plugin, this one included.
     Quickshell.execDetached([backendPath("update-plugins")].concat(valid))
   }
@@ -92,7 +95,13 @@ Panel {
     updatePlugins(pluginUpdatable.map(function(p) { return p.id }))
   }
 
+  // The state file is re-read every second during an install; skip the
+  // re-parse (and the list re-render it would cause) when nothing changed.
+  property string pluginStateRaw: "\u0000"
   function parsePlugins(raw) {
+    raw = String(raw)
+    if (raw === pluginStateRaw) return
+    pluginStateRaw = raw
     var out = [], errs = [], checkedAt = 0
     var lines = String(raw).split("\n")
     for (var i = 0; i < lines.length && out.length < 500; i++) {
@@ -123,11 +132,14 @@ Panel {
   }
   readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
 
-  function count(src) {
-    var n = 0
-    for (var i = 0; i < updates.length; i++) if (updates[i].source === src) n++
-    return n
+  // Per-repo counts, worked out once per result rather than in every binding
+  // that shows one.
+  readonly property var counts: {
+    var c = { omarchy: 0, arch: 0, aur: 0 }
+    for (var i = 0; i < updates.length; i++) c[updates[i].source]++
+    return c
   }
+  function count(src) { return counts[src] || 0 }
 
   function open() {
     nowMs = Date.now()

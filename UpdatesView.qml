@@ -9,6 +9,9 @@ Column {
   id: view
 
   property var ctl: null
+  // The flyout's window hides rather than unloading this view, so `visible`
+  // stays true while closed; gate looping animations on this instead.
+  readonly property bool live: visible && !!ctl && ctl.opened === true
   property string filter: "all"
   property bool showLocal: false
   // Plugins with local changes are hidden unless asked for.
@@ -143,7 +146,7 @@ Column {
         GradientStop { position: 1.0; color: "transparent" }
       }
       NumberAnimation on x {
-        running: skel.visible && view.visible && !Style.reduceMotion
+        running: skel.visible && view.live && !Style.reduceMotion
         from: -shimmer.width
         to: skel.width
         duration: 1300
@@ -172,7 +175,7 @@ Column {
         radius: width / 2
         color: chip.tint
         SequentialAnimation on opacity {
-          running: pulseDot.visible && view.visible && !Style.reduceMotion
+          running: pulseDot.visible && view.live && !Style.reduceMotion
           loops: Animation.Infinite
           onRunningChanged: if (!running) pulseDot.opacity = 1
           NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutSine }
@@ -716,7 +719,7 @@ Column {
       radius: height / 2
       color: Commons.Color.accent
       NumberAnimation on x {
-        running: sweep.visible && view.visible && !Style.reduceMotion
+        running: sweep.visible && view.live && !Style.reduceMotion
         from: -sweep.width
         to: sweep.parent.width
         duration: 1100
@@ -983,7 +986,7 @@ Column {
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
         RotationAnimator on rotation {
-          running: pluginSection.checking && view.visible && !Style.reduceMotion
+          running: pluginSection.checking && view.live && !Style.reduceMotion
           from: 0; to: 360
           duration: 1400
           loops: Animation.Infinite
@@ -1223,7 +1226,7 @@ Column {
             font.family: Style.font.family
             font.pixelSize: Style.font.icon
             RotationAnimator on rotation {
-              running: rowSpinner.visible && view.visible && !Style.reduceMotion
+              running: rowSpinner.visible && view.live && !Style.reduceMotion
               from: 0; to: 360
               duration: 1200
               loops: Animation.Infinite

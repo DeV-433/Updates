@@ -46,17 +46,18 @@ clean() { local v=${1//[$'\t\r\n']/}; printf '%s' "${v:0:$2}"; }
 check_one() {
   local dir=$1 id
   id=$(basename "$dir")
-  local name from to
-  { read -r name; read -r from; } < <(jq -r '(.name // ""), (.version // "")' "$dir/manifest.json" 2>/dev/null)
+  local name from to behind
+  # Manifest is only read for plugins worth reporting (most are up to date).
+  manifest() { { read -r name; read -r from; } < <(jq -r '(.name // ""), (.version // "")' "$dir/manifest.json" 2>/dev/null); }
   # The lock fd is closed for git, so a lingering ssh can't keep it held.
-  if ! timeout 30 git -C "$dir" fetch --quiet origin HEAD 2>/dev/null 8>&-; then
+  if ! timeout 30 git -C "$dir" fetch --quiet origin HEAD 2>/dev/null 8>&- ||
+     ! behind=$(git -C "$dir" rev-list --count HEAD..FETCH_HEAD 2>/dev/null); then
+    manifest
     printf 'error\t%s\t%s\n' "$id" "$(clean "${name:-$id}" 80)"
     return
   fi
-  local behind
-  behind=$(git -C "$dir" rev-list --count HEAD..FETCH_HEAD 2>/dev/null) ||
-    { printf 'error\t%s\t%s\n' "$id" "$(clean "${name:-$id}" 80)"; return; }
   (( behind > 0 )) || return
+  manifest
 
   local status=pending
   git -C "$dir" merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null || status=diverged
