@@ -190,22 +190,124 @@ Panel {
   function maybeNotify() {
     if (!notifyWhenDone || checking || pluginChecking) return
     notifyWhenDone = false
-    var headline, body = ""
-    if (errorMessage !== "") {
-      headline = "Couldn't check for updates"
-      body = archError || aurError || errorMessage
-    } else if (total === 0) {
-      headline = "Up to date"
-      body = partial() ? "Some sources could not be checked" : "No updates available"
-    } else {
-      headline = Commons.I18n.formatNumber(total) + (total === 1 ? " update available" : " updates available")
-      var parts = [], names = { omarchy: "Omarchy", arch: "Arch", aur: "AUR" }
-      ;["omarchy", "arch", "aur"].forEach(function(s) { if (count(s) > 0) parts.push(names[s] + " " + count(s)) })
-      if (pluginTotal - pluginLocalCount > 0) parts.push("Plugins " + (pluginTotal - pluginLocalCount))
-      body = parts.join(" · ")
+    var n = notificationContent()
+    var args = ["omarchy-notification-send", "--app-name", "Updates", "-g", n.glyph, "-u", n.urgency, "-p"]
+    // With updates waiting, show the bar's own stack icon; the glyph above
+    // stays as the fallback if the image can't be loaded.
+    if (n.stack) {
+      notifyIconFile.setText(stackIconSvg())
+      args.push("--image", notifyIconPath)
     }
-    Quickshell.execDetached(["omarchy-notification-send", "--app-name", "Updates", "-g", "󰏗", headline, body])
+    // Replace the previous card so repeated right-clicks don't stack up.
+    if (notifyId > 0) args.push("-r", String(notifyId))
+    args.push(n.headline, n.body)
+    // Clicking the card runs the first action, so "View" (harmless) goes first.
+    args.push("--action", "View", "omarchy-shell", "-q", "shell", "summon", moduleName, "{}")
+    if (n.install) args.push("--action", "Install", "omarchy-launch-floating-terminal-with-presentation", "omarchy-update")
+    notifyProc.command = args
+    notifyProc.running = true
   }
+  property int notifyId: 0
+
+  // The bar icon (StackIcon.qml) as an SVG, in its current state: a solid
+  // layer per source with updates, the dot for plugin updates. Drawn in the
+  // notification text colour, with padding so it sits like the glyphs do.
+  readonly property string notifyIconPath: stateDir + "/notify-icon.svg"
+  FileView {
+    id: notifyIconFile
+    path: root.notifyIconPath
+    blockWrites: true
+    printErrors: false
+  }
+  function stackIconSvg() {
+    var c = String(Commons.Color.notifications.text).slice(0, 7)
+    if (!/^#[0-9a-fA-F]{6}$/.test(c)) c = "#ffffff"
+    function line(y) { return "M3.5," + (y - 4.25) + "L12," + y + "L20.5," + (y - 4.25) }
+    function band(y) {
+      return "M3.5," + (y - 5.25) + "L12," + (y - 1) + "L20.5," + (y - 5.25)
+        + "L20.5," + (y - 3.25) + "L12," + (y + 1) + "L3.5," + (y - 3.25) + "Z"
+    }
+    var diamond = "M12,2L20.5,6.25L12,10.5L3.5,6.25Z"
+    function layer(d, solid) {
+      return '<path d="' + d + '" fill="' + (solid ? c : "none") + '"/>'
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3.5 -3.5 31 31" width="96" height="96">'
+      + '<g stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      + layer(count("arch") > 0 ? band(21) : line(21), count("arch") > 0)
+      + layer(count("omarchy") > 0 ? band(15.5) : line(15.5), count("omarchy") > 0)
+      + layer(diamond, count("aur") > 0)
+      + '</g>'
+      + (pluginTotal - pluginLocalCount > 0 ? '<circle cx="21.75" cy="2.75" r="2.25" fill="' + c + '"/>' : "")
+      + '</svg>'
+  }
+  Process {
+    id: notifyProc
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var id = parseInt(String(text).trim(), 10)
+        if (id > 0) root.notifyId = id
+      }
+    }
+  }
+
+  // Headline, body and glyph for the right-click result. Package names come
+  // from pacman/AUR output (already length-capped by parse()); the daemon
+  // escapes the body, and every value goes over D-Bus as its own argument.
+  function notificationContent() {
+    if (errorMessage !== "") {
+      return { glyph: "\u{F05D6}", urgency: "normal", install: false,
+               headline: "Couldn't check for updates",
+               body: (archError || aurError || errorMessage).slice(0, 200) }
+    }
+    var shownPlugins = pluginUpdates.filter(function(p) { return !isLocal(p) })
+    var lines = []
+    if (total === 0) {
+      // A different quip each time; the failure lines below stay factual.
+      // A source that failed can't be joked about as empty.
+      var quip = partial() ? ["Probably up to date", "Nothing new from the sources that answered."]
+          : upToDateQuips[Math.floor(Math.random() * upToDateQuips.length)]
+      lines.push(quip[1])
+      if (archFailed) lines.push("Arch couldn't be checked" + (archError ? ": " + archError : ""))
+      if (aurFailed) lines.push("AUR couldn't be checked" + (aurError ? ": " + aurError : ""))
+      return { glyph: "\u{F05E1}", urgency: "low", install: false,
+               headline: quip[0], body: lines.join("\n") }
+    }
+
+    // Line one names what's waiting (versions live in the flyout; dev
+    // builds' are too long for a card). Line two splits mixed results by
+    // source.
+    var names = updates.map(function(u) { return u.name })
+        .concat(shownPlugins.map(function(p) { return p.name }))
+    var shown = names.slice(0, 3).join(", ")
+    if (names.length > 3) shown += " and " + Commons.I18n.formatNumber(names.length - 3) + " more"
+    lines.push(shown)
+    var parts = []
+    ;["omarchy", "arch", "aur"].forEach(function(s) {
+      if (count(s) > 0) parts.push(sourceLabel(s) + " " + Commons.I18n.formatNumber(count(s)))
+    })
+    if (shownPlugins.length > 0) parts.push("Plugins " + Commons.I18n.formatNumber(shownPlugins.length))
+    if (parts.length > 1) lines.push(parts.join("  ·  "))
+    if (rebootNeeded) lines.push("Restart needed after installing")
+    if (partial()) lines.push((archFailed ? "Arch" : "AUR") + " couldn't be checked")
+
+    // One source: say which ("2 Omarchy updates"); several: the total.
+    var n = Commons.I18n.formatNumber(total), one = total === 1
+    var headline = parts.length > 1 ? n + (one ? " update available" : " updates available")
+        : shownPlugins.length > 0 ? n + (one ? " plugin update" : " plugin updates")
+        : n + " " + sourceLabel(updates[0].source) + (one ? " update" : " updates")
+    return { glyph: "\u{F03D5}", urgency: "low", install: systemTotal > 0, stack: true,
+             headline: headline, body: lines.join("\n") }
+  }
+  // [headline, body] for the up-to-date card.
+  readonly property var upToDateQuips: [
+    ["Nothing to update", "pacman checked twice. Still nothing."],
+    ["You're up to date", "Go touch grass. Your system already did."],
+    ["All caught up", "Even the AUR has nothing for you. Suspicious."],
+    ["Fresh as it gets", "Your packages are newer than this joke."],
+    ["Zero updates", "Arch users hate this one weird trick."],
+    ["Nothing new", "The mirrors have nothing to say to you."],
+    ["Up to date", "Enjoy it while it lasts. Probably about ten minutes."]
+  ]
   function partial() { return aurFailed || archFailed }
 
   function check() {
