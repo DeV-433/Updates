@@ -1,7 +1,8 @@
 #!/bin/bash
 # update-plugins <id>...
 # Updates the given git-managed plugins the way `omarchy plugin update --yes`
-# does (fast-forward, validate, roll back on failure), but records progress
+# does, but validates the fetched commit before fast-forwarding (so nothing
+# ever needs rolling back and local changes are never discarded), records progress
 # in the state file the flyout watches and reloads the shell only once.
 # Launched detached: pulling any plugin makes the shell reload every plugin,
 # which would kill a process the flyout owned.
@@ -23,6 +24,20 @@ set_status() {
       $1 == "plugin" && $2 == id { if (st == "") next; $7 = st }
       { print }' "$STATE" >"$STATE.new" && mv "$STATE.new" "$STATE"
   ) 9>"$STATE.lock"
+}
+
+# validate_commit <dir> <commit> — checks out <commit> into a temporary
+# folder (its own index, so the real index and working tree are untouched)
+# and runs the Omarchy validator on it.
+validate_commit() {
+  local tmp rc=1
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/updatecheck-validate.XXXXXX") || return 1
+  if GIT_INDEX_FILE="$tmp/index" git -C "$1" read-tree "$2" >/dev/null 2>&1 &&
+    GIT_INDEX_FILE="$tmp/index" git -C "$1" checkout-index -a --prefix="$tmp/tree/" >/dev/null 2>&1; then
+    omarchy-plugin-validate "$tmp/tree" >/dev/null 2>&1 && rc=0
+  fi
+  rm -rf -- "$tmp"
+  return $rc
 }
 
 ids=()
@@ -48,16 +63,22 @@ for id in "${ids[@]}"; do
   if ! timeout 60 git -C "$dir" fetch --quiet origin HEAD 8>&-; then
     set_status "$id" failed; failed+=("$id"); continue
   fi
-  if [[ $(git -C "$dir" rev-parse HEAD) == $(git -C "$dir" rev-parse FETCH_HEAD) ]]; then
+  target=$(git -C "$dir" rev-parse --verify --quiet 'FETCH_HEAD^{commit}') || {
+    set_status "$id" failed; failed+=("$id"); continue
+  }
+  if [[ $(git -C "$dir" rev-parse HEAD) == "$target" ]]; then
     set_status "$id" ""; continue
   fi
-  if ! git -C "$dir" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
-    set_status "$id" blocked; failed+=("$id"); continue
-  fi
-  if ! omarchy-plugin-validate "$dir" >/dev/null 2>&1; then
-    # --keep, not --hard: uncommitted edits carried through the merge survive.
-    git -C "$dir" reset --keep ORIG_HEAD >/dev/null 2>&1 || git -C "$dir" reset --hard ORIG_HEAD >/dev/null
+  # Validate the fetched commit in a scratch copy before touching the
+  # checkout, so a bad update never needs rolling back and the user's
+  # local changes are never at risk.
+  if ! validate_commit "$dir" "$target"; then
     set_status "$id" failed; failed+=("$id"); continue
+  fi
+  # Merge the exact commit that was validated. --ff-only refuses (and
+  # changes nothing) if local commits or edits would conflict.
+  if ! git -C "$dir" merge --ff-only "$target" >/dev/null 2>&1; then
+    set_status "$id" blocked; failed+=("$id"); continue
   fi
   set_status "$id" ""
   updated+=("$id")
