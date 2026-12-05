@@ -25,7 +25,9 @@ STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-updatecheck"
 STATE="$STATE_DIR/plugins.tsv"
 mkdir -p "$STATE_DIR"
 
-# Held for the whole run, here and by update-plugins.
+# Held for the whole run, here and by update-plugins. Only this process holds
+# it: workers and their children get fd 8 closed, so nothing left over from a
+# run can keep the lock (update-plugins does the same and has a deadline).
 exec 8>"$STATE_DIR/run.lock"
 flock -n 8 || exit 3
 
@@ -49,9 +51,9 @@ check_one() {
   local name from to behind
   # Manifest is only read for plugins worth reporting (most are up to date).
   manifest() { { read -r name; read -r from; } < <(jq -r '(.name // ""), (.version // "")' "$dir/manifest.json" 2>/dev/null); }
-  # The lock fd is closed for git, so a lingering ssh can't keep it held.
-  if ! timeout 30 git -C "$dir" fetch --quiet origin HEAD 2>/dev/null 8>&- ||
-     ! behind=$(git -C "$dir" rev-list --count HEAD..FETCH_HEAD 2>/dev/null); then
+  # Every git call has a deadline, so a check always finishes.
+  if ! timeout -k 5 30 git -C "$dir" fetch --quiet origin HEAD 2>/dev/null ||
+     ! behind=$(timeout -k 5 10 git -C "$dir" rev-list --count HEAD..FETCH_HEAD 2>/dev/null); then
     manifest
     printf 'error\t%s\t%s\n' "$id" "$(clean "${name:-$id}" 80)"
     return
@@ -60,12 +62,12 @@ check_one() {
   manifest
 
   local status=pending
-  git -C "$dir" merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null || status=diverged
+  timeout -k 5 10 git -C "$dir" merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null || status=diverged
 
-  to=$(git -C "$dir" show FETCH_HEAD:manifest.json 2>/dev/null | jq -r '.version // empty' 2>/dev/null)
+  to=$(timeout -k 5 10 git -C "$dir" cat-file blob FETCH_HEAD:manifest.json 2>/dev/null | jq -r '.version // empty' 2>/dev/null)
   if [[ -z $from || -z $to || $from == "$to" ]]; then
-    from=$(git -C "$dir" rev-parse --short HEAD)
-    to=$(git -C "$dir" rev-parse --short FETCH_HEAD)
+    from=$(timeout -k 5 10 git -C "$dir" rev-parse --short HEAD)
+    to=$(timeout -k 5 10 git -C "$dir" rev-parse --short FETCH_HEAD)
   fi
   printf 'plugin\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$(clean "${name:-$id}" 80)" \
     "$(clean "$from" 40)" "$(clean "$to" 40)" "$behind" "$status"
@@ -80,7 +82,7 @@ for dir in "$PLUGINS_DIR"/*/; do [[ -d $dir/.git ]] && dirs+=("${dir%/}"); done
 printf 'total\t%s\n' "${#dirs[@]}"
 i=0
 for dir in "${dirs[@]}"; do
-  { check_one "$dir" >"$tmp.$i"; printf 'done\t%s\n' "$(basename "$dir")"; } &
+  { check_one "$dir" >"$tmp.$i"; printf 'done\t%s\n' "$(basename "$dir")"; } 8>&- &
   i=$((i + 1))
 done
 wait
