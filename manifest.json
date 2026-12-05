@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.devanshu.updatecheck",
   "name": "Updates",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "author": "Devanshu",
   "license": "MIT",
   "description": "Check Arch, Omarchy, AUR and plugin updates in one flyout and install them.",
