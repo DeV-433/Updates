@@ -24,6 +24,10 @@ Item {
   property bool checking: false
   property bool archDone: false
   property bool aurDone: false
+  // Set false when the icon sits in a hidden window (the flyout hero), so
+  // its pulse animations don't tick while nothing can be seen. The bar
+  // icon leaves it true.
+  property bool active: true
 
   width: 24
   height: 24
@@ -78,7 +82,7 @@ Item {
       enabled: !layer.pulsing
       NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic }
     }
-    Pulse { target: layer; delay: layer.delay; running: layer.pulsing && !Style.reduceMotion }
+    Pulse { target: layer; delay: layer.delay; running: layer.pulsing && icon.active && !Style.reduceMotion }
 
     // Only one of the two shapes exists outside the short crossfade, so an
     // idle icon is three shapes, not six.
@@ -166,7 +170,7 @@ Item {
         enabled: !icon.installing
         NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic }
       }
-      Pulse { target: dotFill; running: icon.installing && dot.shown && !Style.reduceMotion }
+      Pulse { target: dotFill; running: icon.installing && dot.shown && icon.active && !Style.reduceMotion }
     }
   }
 }

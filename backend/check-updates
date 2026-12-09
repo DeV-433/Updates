@@ -21,10 +21,11 @@ result=()
 emit() { printf '%s\n' "$1"; result+=("$1"); }
 
 ok=0
-errfile=$(mktemp)
-aurfile=$(mktemp)
-aurerr=$(mktemp)
-trap 'rm -f "$errfile" "$aurfile" "$aurfile.rc" "$aurerr" "$STATE.new"' EXIT
+tmpdir=$(mktemp -d)
+errfile="$tmpdir/err"
+aurfile="$tmpdir/aur"
+aurerr="$tmpdir/aurerr"
+trap 'rm -rf "$tmpdir"; rm -f "$STATE.new"' EXIT
 
 # The AUR query runs alongside checkupdates rather than after it: both are
 # network-bound and independent, so the check takes as long as the slower one.
@@ -67,12 +68,17 @@ if (( have_yay )); then
   rc=$(<"$aurfile.rc"); rm -f "$aurfile.rc"
   aur=$(<"$aurfile")
   # omarchy-update skips some AUR packages (yay -Sua --ignore ...); leave them
-  # out so they don't show as pending forever.
+  # out so they don't show as pending forever. Only parsed when there is AUR
+  # output to filter, and with a bash read loop rather than a sed|head pair.
   declare -A aur_skip
-  if f=$(command -v omarchy-update-aur-pkgs); then
-    skip=$(sed -nE 's/.*yay -Sua.*--ignore[ =]([^ ]+).*/\1/p' "$f" | head -n1)
-    IFS=, read -ra skip_list <<<"$skip"
-    for s in "${skip_list[@]}"; do aur_skip[$s]=1; done
+  if [[ -n $aur ]] && f=$(command -v omarchy-update-aur-pkgs); then
+    while IFS= read -r line || [[ -n $line ]]; do
+      if [[ $line =~ yay\ -Sua.*--ignore[=\ ]([^[:space:]]+) ]]; then
+        IFS=, read -ra skip_list <<<"${BASH_REMATCH[1]}"
+        for s in "${skip_list[@]}"; do aur_skip[$s]=1; done
+        break
+      fi
+    done <"$f"
   fi
   # Only a timeout/crash (or exit 1 with output) counts as a failure.
   if (( rc == 0 )) || { (( rc == 1 )) && [[ -z $aur ]]; }; then
