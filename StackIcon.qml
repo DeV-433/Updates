@@ -152,7 +152,7 @@ Item {
     scale: shown ? 1 : 0.4
     opacity: shown ? 1 : 0
     visible: opacity > 0
-    Behavior on scale { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutBack } }
+    Behavior on scale { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
 
     // A Shape, not a rounded Rectangle: at this size the Rectangle comes out
