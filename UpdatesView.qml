@@ -27,6 +27,8 @@ Column {
   // The flyout's window hides rather than unloading this view, so `visible`
   // stays true while closed; gate looping animations on this instead.
   readonly property bool live: visible && !!ctl && ctl.opened === true
+  // Computed once per tick of the controller's clock, not twice per render.
+  readonly property string ago: ctl ? ctl.agoText() : ""
   property string filter: "all"
   property bool showLocal: false
   // Plugins with local changes are hidden unless asked for.
@@ -47,7 +49,11 @@ Column {
   function splitAt(from, to) {
     var a = String(from), b = String(to), i = 0
     while (i < a.length && i < b.length && a[i] === b[i]) i++
-    while (i > 0 && /[0-9A-Za-z]/.test(b[i - 1])) i--
+    while (i > 0) {
+      var c = b.charCodeAt(i - 1)
+      if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122))) break
+      i--
+    }
     return i
   }
 
@@ -339,10 +345,12 @@ Column {
     return keys
   }
   // Reorders `model` to `keys` with the fewest removes/inserts/moves.
-  function syncModel(model, keys) {
+  // `cur` (the model's current keys) may be passed in by callers that
+  // already listed them for rowMap(), so each key list is walked once.
+  function syncModel(model, keys, curKeys) {
     var want = {}
     for (var w = 0; w < keys.length; w++) want[keys[w]] = true
-    var cur = modelKeys(model)
+    var cur = curKeys || modelKeys(model)
     for (var i = cur.length - 1; i >= 0; i--)
       if (!want[cur[i]]) { model.remove(i); cur.splice(i, 1) }
     for (var j = 0; j < keys.length; j++) {
@@ -354,22 +362,24 @@ Column {
   }
   // Lookup for the rows: the new items, plus old entries for rows that are
   // about to be removed so they still render while fading out.
-  function rowMap(oldMap, model, items, keyOf) {
+  function rowMap(oldMap, model, items, keyOf, curKeys) {
     var m = {}
-    var cur = modelKeys(model)
+    var cur = curKeys || modelKeys(model)
     for (var i = 0; i < cur.length; i++) if (oldMap[cur[i]]) m[cur[i]] = oldMap[cur[i]]
     for (var j = 0; j < items.length; j++) m[keyOf(items[j])] = items[j]
     return m
   }
   function pluginKey(p) { return p.id }
   function syncPkgs() {
-    pkgMap = rowMap(pkgMap, pkgModel, shown, pkgKey)
-    syncModel(pkgModel, shown.map(pkgKey))
+    var cur = modelKeys(pkgModel)
+    pkgMap = rowMap(pkgMap, pkgModel, shown, pkgKey, cur)
+    syncModel(pkgModel, shown.map(pkgKey), cur)
   }
   function syncPlugins() {
     // Every plugin, not just the shown ones, so a status change re-renders its row.
-    pluginMap = rowMap(pluginMap, pluginModel, ctl ? ctl.pluginUpdates : [], pluginKey)
-    syncModel(pluginModel, shownPlugins.map(pluginKey))
+    var cur = modelKeys(pluginModel)
+    pluginMap = rowMap(pluginMap, pluginModel, ctl ? ctl.pluginUpdates : [], pluginKey, cur)
+    syncModel(pluginModel, shownPlugins.map(pluginKey), cur)
   }
   onShownChanged: {
     // Fall back to "all" when the chosen repo has nothing left in it.
@@ -427,7 +437,7 @@ Column {
         elide: Text.ElideRight
         // The checking hero already lists the sources, so keep the last check
         // time here while a new one runs.
-        text: view.ctl && view.ctl.agoText() !== "" ? view.ctl.agoText() : "Arch · Omarchy · AUR · Plugins"
+        text: view.ago !== "" ? view.ago : "Arch · Omarchy · AUR · Plugins"
         color: view.fg
         opacity: 0.7
         font.family: Style.font.family
@@ -475,6 +485,9 @@ Column {
 
         // Same drawing as the bar icon; while checking it pulses the same way.
         StackIcon {
+          // Pulses only while the flyout is actually on screen; hidden
+          // animations would just tick in the unmapped window.
+          active: view.live
           visible: view.phase === "idle" || view.phase === "checking"
           readonly property real size: statusGlyph.font.pixelSize * 1.04
           x: (parent.width - size) / 2

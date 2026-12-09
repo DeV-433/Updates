@@ -14,6 +14,10 @@
 # Exits 3 without checking while update-plugins is running (it holds the run
 # lock), so a check can't overwrite its progress.
 #
+# Fetches run at most MAX_JOBS at a time: unbounded parallelism spawns a git
+# and a TLS connection per plugin all at once, which spikes CPU and can get
+# throttled into taking longer than a steadier stream of fetches.
+#
 # check-plugins --recover: if no update is running, turns any "updating" left
 # behind by an update that died into "failed". Prints "recovered" if it did.
 set -u
@@ -46,14 +50,16 @@ fi
 clean() { local v=${1//[$'\t\r\n']/}; printf '%s' "${v:0:$2}"; }
 
 check_one() {
-  local dir=$1 id
-  id=$(basename "$dir")
-  local name from to behind
+  local dir=$1 id=${1##*/}
+  local name from to ahead behind
   # Manifest is only read for plugins worth reporting (most are up to date).
   manifest() { { read -r name; read -r from; } < <(jq -r '(.name // ""), (.version // "")' "$dir/manifest.json" 2>/dev/null); }
-  # Every git call has a deadline, so a check always finishes.
-  if ! timeout -k 5 30 git -C "$dir" fetch --quiet origin HEAD 2>/dev/null ||
-     ! behind=$(timeout -k 5 10 git -C "$dir" rev-list --count HEAD..FETCH_HEAD 2>/dev/null); then
+  # Every git call has a deadline, so a check always finishes. --no-tags and
+  # gc/maintenance off: a check only needs HEAD, and background housekeeping
+  # in every repo at once is wasted CPU. One rev-list gives both counts:
+  # ahead > 0 with behind > 0 means local commits can't be fast-forwarded.
+  if ! timeout -k 5 30 git -c gc.auto=0 -c maintenance.auto=false -C "$dir" fetch --quiet --no-tags origin HEAD 2>/dev/null ||
+     ! read -r ahead behind < <(timeout -k 5 10 git -C "$dir" rev-list --left-right --count HEAD...FETCH_HEAD 2>/dev/null); then
     manifest
     printf 'error\t%s\t%s\n' "$id" "$(clean "${name:-$id}" 80)"
     return
@@ -62,7 +68,7 @@ check_one() {
   manifest
 
   local status=pending
-  timeout -k 5 10 git -C "$dir" merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null || status=diverged
+  (( ahead > 0 )) && status=diverged
 
   to=$(timeout -k 5 10 git -C "$dir" cat-file blob FETCH_HEAD:manifest.json 2>/dev/null | jq -r '.version // empty' 2>/dev/null)
   if [[ -z $from || -z $to || $from == "$to" ]]; then
@@ -76,14 +82,19 @@ check_one() {
 tmp=$(mktemp)
 trap 'rm -f "$tmp" "$tmp".*' EXIT
 
-# Fetch in parallel; each plugin writes its own file so lines don't interleave.
+# Fetch in parallel (bounded, see MAX_JOBS above); each plugin writes its
+# own file so lines don't interleave.
+MAX_JOBS=8
 dirs=()
 for dir in "$PLUGINS_DIR"/*/; do [[ -d $dir/.git ]] && dirs+=("${dir%/}"); done
 printf 'total\t%s\n' "${#dirs[@]}"
 i=0
+running=0
 for dir in "${dirs[@]}"; do
-  { check_one "$dir" >"$tmp.$i"; printf 'done\t%s\n' "$(basename "$dir")"; } 8>&- &
+  { check_one "$dir" >"$tmp.$i"; printf 'done\t%s\n' "${dir##*/}"; } 8>&- &
   i=$((i + 1))
+  running=$((running + 1))
+  if (( running >= MAX_JOBS )); then wait -n; running=$((running - 1)); fi
 done
 wait
 

@@ -54,19 +54,44 @@ Panel {
   }
 
   // Live progress while checking, from the backends' done/total lines.
+  // Only complete lines not yet seen are scanned: StdioCollector's text
+  // grows by appends, so re-matching the whole buffer on every chunk is
+  // O(n²) over a run. Each run starts from a fresh collector buffer (and
+  // the counters reset here), so lines are consumed exactly once.
   property bool archDone: false
   property bool aurDone: false
   property int pluginFetchTotal: 0
   property int pluginFetchDone: 0
+  property int sysScanned: 0
+  property int pluginScanned: 0
+  function freshLines(t, scanned) {
+    if (t.length < scanned) scanned = 0
+    var nl = t.lastIndexOf("\n")
+    if (nl < scanned) return { lines: [], scanned: scanned }
+    var out = t.slice(scanned, nl + 1).split("\n")
+    return { lines: out, scanned: nl + 1 }
+  }
   function scanSystemProgress(t) {
-    archDone = t.indexOf("done\tarch") >= 0
-    aurDone = t.indexOf("done\taur") >= 0
+    var r = freshLines(t, sysScanned)
+    sysScanned = r.scanned
+    for (var i = 0; i < r.lines.length; i++) {
+      if (r.lines[i] === "done\tarch") archDone = true
+      else if (r.lines[i] === "done\taur") aurDone = true
+    }
   }
   function scanPluginProgress(t) {
-    var m = t.match(/^total\t(\d+)$/m)
-    pluginFetchTotal = m ? Math.min(Number(m[1]), 1000) : 0
-    var d = t.match(/^done\t/mg)
-    pluginFetchDone = d ? Math.min(d.length, pluginFetchTotal) : 0
+    var r = freshLines(t, pluginScanned)
+    pluginScanned = r.scanned
+    for (var i = 0; i < r.lines.length; i++) {
+      var line = r.lines[i]
+      if (line.indexOf("total\t") === 0) {
+        var n = parseInt(line.slice(6), 10)
+        pluginFetchTotal = isNaN(n) ? 0 : Math.min(n, 1000)
+        if (pluginFetchDone > pluginFetchTotal) pluginFetchDone = pluginFetchTotal
+      } else if (line.indexOf("done\t") === 0) {
+        pluginFetchDone = Math.min(pluginFetchDone + 1, pluginFetchTotal > 0 ? pluginFetchTotal : 1000)
+      }
+    }
   }
 
   function checkPlugins() {
@@ -74,6 +99,7 @@ Panel {
     pluginRecoverPending = false
     pluginFetchTotal = 0
     pluginFetchDone = 0
+    pluginScanned = 0
     pluginChecking = true
     checkPluginsProc.running = true
   }
@@ -110,7 +136,8 @@ Panel {
       else if (f[0] === "error" && f.length >= 2)
         errs.push({ id: f[1].slice(0, 100), name: (f[2] || f[1]).slice(0, 80) })
       else if (f[0] === "plugin" && f.length === 7
-               && ["pending", "updating", "failed", "blocked", "diverged"].indexOf(f[6]) >= 0)
+               && (f[6] === "pending" || f[6] === "updating" || f[6] === "failed"
+                   || f[6] === "blocked" || f[6] === "diverged"))
         out.push({ id: f[1].slice(0, 100), name: f[2].slice(0, 80), from: f[3].slice(0, 40),
                    to: f[4].slice(0, 40), commits: Math.min(Number(f[5]) || 0, 99999), status: f[6] })
     }
@@ -147,7 +174,7 @@ Panel {
     // hand): the shown list is stale, so check again.
     if (lastCheckedMs > 0 && !checking) pacmanLogStat.running = true
     root.controller.show()
-    Qt.callLater(function() { if (root.opened) keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (root.opened && panel.loadedContent) panel.loadedContent.forceActiveFocus() })
   }
   function close() { root.controller.hide() }
   function toggle() { root.opened ? root.close() : root.open() }
@@ -316,6 +343,7 @@ Panel {
     errorMessage = ""
     archDone = false
     aurDone = false
+    sysScanned = 0
     checking = true
     checkProc.running = true
   }
@@ -334,7 +362,7 @@ Panel {
         else if (f[1] === "arch") { archBad = true; archError = why }
         continue
       }
-      if (f.length !== 4 || ["arch", "omarchy", "aur"].indexOf(f[0]) < 0) continue
+      if (f.length !== 4 || (f[0] !== "arch" && f[0] !== "omarchy" && f[0] !== "aur")) continue
       out.push({ source: f[0], name: f[1].slice(0, 100), from: f[2].slice(0, 60), to: f[3].slice(0, 60) })
     }
     aurFailed = aurBad
@@ -553,19 +581,24 @@ Panel {
     }
   }
 
+  // Lazy content: the whole flyout tree is built on first open instead of
+  // at shell startup and on every plugin reload, and stays loaded after.
+  // Everything that must run while closed (state files, checks, timers)
+  // lives on this root, outside the content.
   KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem
     owner: root.hostWidget || root
     bar: root.bar
     open: root.opened
-    focusTarget: keyCatcher
+    focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(480))
-    contentHeight: panel.fittedContentHeight(content.implicitHeight)
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
-    PanelKeyCatcher {
+    content: PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
+      implicitHeight: content.implicitHeight
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       // r: check · 1/2/3: filter by Omarchy/Arch/AUR · 0: show all
@@ -574,12 +607,12 @@ Panel {
         if (t === "r" || t === "R") { if (!root.checking && !root.pluginChecking) root.check() }
         else content.filterKey(t)
       }
-    }
 
-    UpdatesView {
-      id: content
-      width: parent.width
-      ctl: root
+      UpdatesView {
+        id: content
+        width: parent.width
+        ctl: root
+      }
     }
   }
 }
