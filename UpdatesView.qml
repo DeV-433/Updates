@@ -286,22 +286,25 @@ Column {
       }
     }
   }
-  // Fades the bottom edge of a list that has more rows below, so it's clear
-  // it scrolls.
+  // Fades a list edge that has more rows beyond it, so it's clear it
+  // scrolls: the bottom edge by default, the top one with atTop.
   component ScrollFade: Rectangle {
+    id: fade
     property Flickable flick: null
-    readonly property bool more: !!flick && flick.contentHeight > flick.height + 1
-      && flick.contentY + flick.height < flick.contentHeight - 1
+    property bool atTop: false
+    readonly property bool more: !!flick && (atTop ? flick.contentY > 1
+      : flick.contentHeight > flick.height + 1
+        && flick.contentY + flick.height < flick.contentHeight - 1)
     x: flick ? flick.x : 0
-    y: flick ? flick.y + flick.height - height : 0
+    y: flick ? (atTop ? flick.y : flick.y + flick.height - height) : 0
     width: flick ? flick.width : 0
     height: Style.space(24)
     opacity: more ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
     gradient: Gradient {
-      GradientStop { position: 0.0; color: "transparent" }
-      GradientStop { position: 1.0; color: Commons.Color.popups.background }
+      GradientStop { position: 0.0; color: fade.atTop ? Commons.Color.popups.background : "transparent" }
+      GradientStop { position: 1.0; color: fade.atTop ? "transparent" : Commons.Color.popups.background }
     }
   }
 
@@ -815,6 +818,60 @@ Column {
     rows: 4
   }
 
+  // Scope of the list below while a repo filter is active, with the way
+  // back to all repos. A plain visible toggle like the notices above;
+  // the panel's height morph and the column's move transitions animate
+  // the reflow when it comes and goes.
+  Item {
+    id: filterCaption
+    width: parent.width
+    height: Math.max(captionText.implicitHeight, showAllText.implicitHeight)
+    visible: view.phase === "pending" && view.filter !== "all"
+
+    Rectangle {
+      id: captionDot
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+      width: Style.space(7)
+      height: width
+      radius: width / 2
+      color: view.ctl ? view.ctl.repoColor(view.filter) : view.fg
+    }
+    Text {
+      id: captionText
+      anchors.left: captionDot.right
+      anchors.leftMargin: Style.space(6)
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: !view.ctl ? "" : view.ctl.sourceLabel(view.filter).toUpperCase()
+        + " · " + Commons.I18n.formatNumber(view.shown.length)
+        + " OF " + Commons.I18n.formatNumber(view.total)
+      color: view.muted
+      font.family: Style.font.family
+      font.pixelSize: Style.font.caption
+      font.bold: true
+      font.letterSpacing: Style.space(1.5)
+    }
+    Text {
+      id: showAllText
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: "Show all"
+      color: filterMouse.containsMouse ? Commons.Color.accent : view.muted
+      Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+      font.family: Style.font.family
+      font.pixelSize: Style.font.caption
+    }
+    MouseArea {
+      id: filterMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: view.filter = "all"
+    }
+  }
+
   // ── Package list ──────────────────────────────────────────────────────
   Rectangle {
     width: parent.width
@@ -915,6 +972,7 @@ Column {
       }
     }
     ScrollFade { flick: list }
+    ScrollFade { flick: list; atTop: true }
   }
 
   // ── Footer ────────────────────────────────────────────────────────────
@@ -924,7 +982,9 @@ Column {
     bordered: true
     selected: true
     iconText: "󰇚"
-    text: view.total === 1 ? "Install 1 system update" : "Install " + Commons.I18n.formatNumber(view.total) + " system updates"
+    text: view.total === 1 ? "Install 1 system update"
+      : "Install " + (view.filter !== "all" ? "all " : "")
+        + Commons.I18n.formatNumber(view.total) + " system updates"
     onClicked: if (view.ctl) view.ctl.runUpdate()
   }
 
@@ -962,10 +1022,14 @@ Column {
         font.letterSpacing: Style.space(1.5)
       }
 
-      // Count pill, like the legend counts above.
+      // Count pill, like the legend counts above. Fades and settles in
+      // from just under full size when plugins are found.
       Rectangle {
         anchors.verticalCenter: parent.verticalCenter
-        visible: pluginSection.n > 0 && !pluginSection.checking
+        opacity: pluginSection.n > 0 && !pluginSection.checking ? 1 : 0
+        visible: opacity > 0
+        scale: 0.97 + 0.03 * opacity
+        Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
         width: pillText.implicitWidth + Style.space(12)
         height: pillText.implicitHeight + Style.space(2)
         radius: height / 2
@@ -1253,6 +1317,7 @@ Column {
       }
     }
     ScrollFade { flick: pluginList }
+    ScrollFade { flick: pluginList; atTop: true }
   }
 
   Button {
