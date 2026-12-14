@@ -80,8 +80,8 @@ if (( have_yay )); then
       fi
     done <"$f"
   fi
-  # Only a timeout/crash (or exit 1 with output) counts as a failure.
-  if (( rc == 0 )) || { (( rc == 1 )) && [[ -z $aur ]]; }; then
+  # An empty result is normal only when yay also had no diagnostic.
+  if (( rc == 0 )) || { (( rc == 1 )) && [[ -z $aur && ! -s $aurerr ]]; }; then
     ok=1
     while read -r name old _ new rest; do
       [[ -z ${name:-} || -z ${new:-} ]] && continue
@@ -93,6 +93,8 @@ if (( have_yay )); then
     else reason=$(grep -m1 -v '^\s*$' "$aurerr" | sed -E 's/^(-> |error: )//'); fi
     emit "error"$'\t'"aur"$'\t'"$(clean "${reason:-yay failed}" 120)"
   fi
+else
+  emit $'error\taur\tyay is not installed'
 fi
 printf 'done\taur\n'
 

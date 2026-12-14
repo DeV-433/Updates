@@ -5,7 +5,7 @@
 #   checked<TAB><epoch seconds>
 #   plugin<TAB>id<TAB>name<TAB>from<TAB>to<TAB>commits<TAB>status
 #   error<TAB>id<TAB>name
-# status is "pending", or "diverged" when the checkout has local commits and
+# status is "pending", "blocked" for tracked edits, or "diverged" for local commits that
 # can't be fast-forwarded. from/to are manifest versions, or short commit
 # hashes when the version wasn't bumped.
 # While running, stdout also gets "total<TAB>N" and one "done<TAB>id" per
@@ -68,7 +68,11 @@ check_one() {
   manifest
 
   local status=pending
-  (( ahead > 0 )) && status=diverged
+  if (( ahead > 0 )); then
+    status=diverged
+  elif ! timeout -k 5 10 git -C "$dir" diff --quiet HEAD --; then
+    status=blocked
+  fi
 
   to=$(timeout -k 5 10 git -C "$dir" cat-file blob FETCH_HEAD:manifest.json 2>/dev/null | jq -r '.version // empty' 2>/dev/null)
   if [[ -z $from || -z $to || $from == "$to" ]]; then
