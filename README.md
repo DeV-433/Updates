@@ -32,9 +32,9 @@ to `right`).
 5. Below that, the **Plugins** section lists every plugin installed with
    `omarchy plugin add` that is behind its upstream, with `old → new` version
    (or commit) and how many commits it is behind (`+N`). Update one with its row
-   button, or all of them with **Install N plugin updates**. Plugins are
-   fast-forwarded, validated, and rolled back if validation fails, and the
-   shell reloads once at the end with a notification summarising the result.
+   button, or all of them with **Install N plugin updates**. The plugin validates
+   each fetched commit before fast-forwarding. The shell reloads once after
+   successful updates and reports the result.
 
 Notes:
 
@@ -44,13 +44,13 @@ Notes:
   `git fetch` in each plugin folder. Once you've installed updates, the icon
   clears by itself: when pacman's log changes, the pending list is compared
   with the installed packages (local only, no network).
-- A plugin with local commits or edits can't be fast-forwarded, so it is
-  hidden and left for you to update by hand. The eye button beside **PLUGINS**
+- Updates skips plugins with local commits or tracked edits so you can update
+  them by hand. The eye button beside **PLUGINS**
   shows these plugins.
 - Results are cached in `~/.cache/omarchy-updatecheck/` (`system.tsv`,
   `plugins.tsv`), so they survive the shell reload a plugin update causes.
-- If Arch or AUR can't be checked, the flyout says so, with the reason, instead
-  of showing "up to date".
+- Failed checks appear in the flyout, bar tooltip and right-click notification.
+  A failed plugin fetch is listed separately from system check errors.
 - AUR packages that `omarchy-update` skips (such as `gcc14`) aren't listed,
   since installing would never update them.
 - When a kernel (including `linux-omarchy`) or kernel headers, systemd, glibc,

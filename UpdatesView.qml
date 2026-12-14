@@ -37,7 +37,7 @@ Column {
     : ctl.pluginUpdates.filter(function(p) { return !ctl.isLocal(p) })
 
   readonly property color fg: ctl ? ctl.foreground : Commons.Color.foreground
-  readonly property color muted: Commons.Color.muted
+  readonly property color muted: Util.alpha(fg, 0.72)
   readonly property color urgent: Commons.Color.urgent
   readonly property color warn: Commons.Color.warning
   // Failures read as red, distinct from the yellow AUR/warning tones.
@@ -64,10 +64,16 @@ Column {
     property string from: ""
     property string to: ""
     property color tint: view.fg
+    // Reserve room for the name. Short versions donate space to the other
+    // side, and the changed suffix takes priority over a long shared prefix.
+    required property real maxWidth
+    readonly property real budget: Math.max(0, maxWidth - arrow.implicitWidth - 2 * spacing)
     readonly property int split: view.splitAt(from, to)
     spacing: Style.space(5)
     Text {
-      width: Math.min(implicitWidth, Style.space(140))
+      id: oldVersion
+      width: Math.min(implicitWidth, Math.max(oldShare, pair.budget - prefix.implicitWidth - change.implicitWidth))
+      readonly property real oldShare: Math.floor(pair.budget * 0.45)
       elide: Text.ElideLeft
       textFormat: Text.PlainText
       text: pair.from
@@ -77,6 +83,7 @@ Column {
     }
     Text {
       textFormat: Text.PlainText
+      id: arrow
       text: "󰁔"
       color: Util.alpha(pair.tint, 0.7)
       font.family: Style.font.family
@@ -85,14 +92,18 @@ Column {
     Row {
       Text {
         textFormat: Text.PlainText
+        id: prefix
+        width: Math.min(implicitWidth, Math.max(0, pair.budget - oldVersion.width - change.width))
+        elide: Text.ElideLeft
         text: pair.to.slice(0, pair.split)
         color: Util.alpha(view.fg, 0.75)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
       }
       Text {
-        width: Math.min(implicitWidth, Style.space(140))
-        elide: Text.ElideRight
+        id: change
+        width: Math.min(implicitWidth, pair.budget - oldVersion.width)
+        elide: Text.ElideMiddle
         textFormat: Text.PlainText
         text: pair.to.slice(pair.split)
         color: pair.tint
@@ -351,11 +362,19 @@ Column {
   // `cur` (the model's current keys) may be passed in by callers that
   // already listed them for rowMap(), so each key list is walked once.
   function syncModel(model, keys, curKeys) {
-    var want = {}
+    var want = Object.create(null)
     for (var w = 0; w < keys.length; w++) want[keys[w]] = true
     var cur = curKeys || modelKeys(model)
-    for (var i = cur.length - 1; i >= 0; i--)
-      if (!want[cur[i]]) { model.remove(i); cur.splice(i, 1) }
+    // Filtering usually removes whole repo sections. Notify ListView once
+    // per contiguous range instead of once per package.
+    for (var end = cur.length; end > 0;) {
+      if (want[cur[end - 1]]) { end--; continue }
+      var start = end - 1
+      while (start > 0 && !want[cur[start - 1]]) start--
+      model.remove(start, end - start)
+      cur.splice(start, end - start)
+      end = start
+    }
     for (var j = 0; j < keys.length; j++) {
       if (cur[j] === keys[j]) continue
       var at = cur.indexOf(keys[j], j)
@@ -366,7 +385,7 @@ Column {
   // Lookup for the rows: the new items, plus old entries for rows that are
   // about to be removed so they still render while fading out.
   function rowMap(oldMap, model, items, keyOf, curKeys) {
-    var m = {}
+    var m = Object.create(null)
     var cur = curKeys || modelKeys(model)
     for (var i = 0; i < cur.length; i++) if (oldMap[cur[i]]) m[cur[i]] = oldMap[cur[i]]
     for (var j = 0; j < items.length; j++) m[keyOf(items[j])] = items[j]
@@ -965,6 +984,7 @@ Column {
           anchors.right: parent.right
           anchors.rightMargin: Style.space(10)
           anchors.verticalCenter: parent.verticalCenter
+          maxWidth: rowItem.width * 0.58
           from: rowItem.modelData.from
           to: rowItem.modelData.to
           tint: rowItem.tint
@@ -1001,6 +1021,7 @@ Column {
     readonly property int hidden: view.ctl ? view.ctl.pluginLocalCount : 0
     onHiddenChanged: if (hidden === 0) view.showLocal = false
     readonly property bool checking: view.ctl ? view.ctl.pluginChecking : false
+    readonly property bool failed: !!view.ctl && view.ctl.pluginErrors.length > 0
     readonly property bool checked: view.ctl ? view.ctl.pluginCheckedMs > 0 : false
     width: parent.width
     height: Math.max(pluginHeader.implicitHeight, hiddenToggle.implicitHeight)
@@ -1059,8 +1080,9 @@ Column {
         id: pluginGlyph
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
-        text: pluginSection.checking ? "󰓦" : pluginSection.checked ? "󰗡" : "󰐱"
+        text: pluginSection.checking ? "󰓦" : pluginSection.failed ? "󰀪" : pluginSection.checked ? "󰗡" : "󰐱"
         color: pluginSection.checking ? view.pluginTint
+          : pluginSection.failed ? view.warn
           : pluginSection.checked ? (view.ctl ? view.ctl.paletteColor("green", Commons.Color.accent) : Commons.Color.accent)
           : view.muted
         font.family: Style.font.family
@@ -1080,6 +1102,7 @@ Column {
         text: pluginSection.checking
           ? (view.ctl && view.ctl.pluginFetchTotal > 0
              ? "Fetching " + view.ctl.pluginFetchDone + " of " + view.ctl.pluginFetchTotal + "…" : "Fetching…")
+          : pluginSection.failed ? "Check incomplete"
           : pluginSection.checked ? "Nothing to install"
           : "Not checked yet"
         color: view.muted
@@ -1236,6 +1259,7 @@ Column {
             spacing: Style.space(8)
             VersionPair {
               anchors.verticalCenter: parent.verticalCenter
+              maxWidth: pluginRow.width * 0.46
               from: pluginRow.modelData.from
               to: pluginRow.modelData.to
               tint: pluginRow.tint

@@ -227,7 +227,7 @@ Panel {
     }
     // Replace the previous card so repeated right-clicks don't stack up.
     if (notifyId > 0) args.push("-r", String(notifyId))
-    args.push(n.headline, n.body)
+    args.push("--body-text", n.body, n.headline)
     // Clicking the card runs the first action, so "View" (harmless) goes first.
     args.push("--action", "View", "omarchy-shell", "-q", "shell", "summon", moduleName, "{}")
     if (n.install) args.push("--action", "Install", "omarchy-launch-floating-terminal-with-presentation", "omarchy-update")
@@ -288,14 +288,16 @@ Panel {
     }
     var shownPlugins = pluginUpdates.filter(function(p) { return !isLocal(p) })
     var lines = []
+    if (total === 0 && incomplete) {
+      if (archFailed) lines.push("Arch and Omarchy check failed")
+      if (aurFailed) lines.push("AUR check failed")
+      if (pluginErrors.length) lines.push("Some plugins couldn't be checked")
+      return { glyph: "\u{F05D6}", urgency: "normal", install: false,
+               headline: "Check incomplete", body: lines.join("\n") }
+    }
     if (total === 0) {
-      // A different quip each time; the failure lines below stay factual.
-      // A source that failed can't be joked about as empty.
-      var quip = partial() ? ["Probably up to date", "Nothing new from the sources that answered."]
-          : upToDateQuips[Math.floor(Math.random() * upToDateQuips.length)]
+      var quip = upToDateQuips[Math.floor(Math.random() * upToDateQuips.length)]
       lines.push(quip[1])
-      if (archFailed) lines.push("Arch couldn't be checked" + (archError ? ": " + archError : ""))
-      if (aurFailed) lines.push("AUR couldn't be checked" + (aurError ? ": " + aurError : ""))
       return { glyph: "\u{F05E1}", urgency: "low", install: false,
                headline: quip[0], body: lines.join("\n") }
     }
@@ -315,7 +317,9 @@ Panel {
     if (shownPlugins.length > 0) parts.push("Plugins " + Commons.I18n.formatNumber(shownPlugins.length))
     if (parts.length > 1) lines.push(parts.join("  ·  "))
     if (rebootNeeded) lines.push("Restart needed after installing")
-    if (partial()) lines.push((archFailed ? "Arch" : "AUR") + " couldn't be checked")
+    if (archFailed || aurFailed) lines.push((archFailed ? "Arch" : "AUR") + " couldn't be checked")
+
+    if (pluginErrors.length) lines.push("Some plugins couldn't be checked")
 
     // One source: say which ("2 Omarchy updates"); several: the total.
     var n = Commons.I18n.formatNumber(total), one = total === 1
@@ -335,7 +339,7 @@ Panel {
     ["Nothing new", "The mirrors have nothing to say to you."],
     ["Up to date", "Enjoy it while it lasts. Probably about ten minutes."]
   ]
-  function partial() { return aurFailed || archFailed }
+  readonly property bool incomplete: aurFailed || archFailed || pluginErrors.length > 0
 
   function check() {
     checkPlugins()
@@ -383,6 +387,7 @@ Panel {
     updates = parse(raw)
     checked = true
     lastCheckedMs = Number(m[1]) * 1000
+    if (updates.length) cachedLogStat.running = true
     nowMs = Date.now()
   }
 
@@ -494,42 +499,46 @@ Panel {
   // match), using only the local package db: no network, no new check. Runs
   // when pacman's log changes while updates are pending, so the bar icon
   // clears once you've updated, without opening the flyout.
-  property real prunedAtLogMs: 0
-  Timer {
-    interval: 60000
-    repeat: true
-    triggeredOnStart: true
-    running: root.systemTotal > 0 && !root.checking
-    onTriggered: if (!pacmanLogPoll.running) pacmanLogPoll.running = true
+  readonly property bool watchPackages: systemTotal > 0 && !checking
+  FileView {
+    // Watch metadata only. Never load the entire pacman history.
+    path: root.watchPackages ? "/var/log/pacman.log" : ""
+    preload: false
+    printErrors: false
+    watchChanges: true
+    onFileChanged: pruneDelay.restart()
   }
+  Timer {
+    id: pruneDelay
+    interval: 1500
+    onTriggered: {
+      if (!root.watchPackages) return
+      if (installedQuery.running) restart()
+      else installedQuery.running = true
+    }
+  }
+  // A cached list can predate a transaction that happened while the shell was down.
   Process {
-    id: pacmanLogPoll
+    id: cachedLogStat
     command: ["stat", "-c", "%Y", "/var/log/pacman.log"]
     stdout: StdioCollector {
-      onStreamFinished: {
-        var t = Number(String(text).trim()) * 1000
-        if (t > root.lastCheckedMs && t !== root.prunedAtLogMs && !installedQuery.running) {
-          root.prunedAtLogMs = t
-          installedQuery.running = true
-        }
-      }
+      onStreamFinished: if (Number(text) * 1000 > root.lastCheckedMs) pruneDelay.restart()
     }
   }
   Process {
     id: installedQuery
     command: ["pacman", "-Q"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        if (root.checking || root.updates.length === 0) return
-        var installed = {}
-        var lines = String(text).split("\n")
-        for (var i = 0; i < lines.length; i++) {
-          var sp = lines[i].indexOf(" ")
-          if (sp > 0) installed[lines[i].slice(0, sp)] = lines[i].slice(sp + 1)
-        }
-        var still = root.updates.filter(function(u) { return installed[u.name] === u.from })
-        if (still.length !== root.updates.length) root.updates = still
+    stdout: StdioCollector { id: installedOutput }
+    onExited: function(code) {
+      if (code !== 0 || !root.watchPackages || !installedOutput.text.trim()) return
+      var installed = {}
+      var lines = installedOutput.text.split("\n")
+      for (var i = 0; i < lines.length; i++) {
+        var sp = lines[i].indexOf(" ")
+        if (sp > 0) installed[lines[i].slice(0, sp)] = lines[i].slice(sp + 1)
       }
+      var still = root.updates.filter(function(u) { return installed[u.name] === u.from })
+      if (still.length !== root.updates.length) root.updates = still
     }
   }
 
@@ -573,6 +582,11 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: false
       onDataChanged: root.scanPluginProgress(text)
+      // FileView can reload after onExited has sent the notification.
+      onStreamFinished: {
+        var start = text.search(/^checked\t/m)
+        if (start >= 0) root.parsePlugins(text.slice(start))
+      }
     }
     onExited: {
       root.pluginChecking = false

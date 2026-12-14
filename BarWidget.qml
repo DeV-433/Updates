@@ -33,6 +33,8 @@ BarWidget {
   function tooltip() {
     if (checking) return "Checking for updates…"
     if (installing) return "Installing plugin updates…"
+    if (panel && panel.errorMessage) return "Check failed · right-click to retry"
+    if (total === 0 && panel && panel.incomplete) return "Check incomplete · right-click to retry"
     if (total === 0) return (panel && panel.checked ? "Up to date" : "Not checked yet") + " · right-click to check"
     var parts = [total + (total === 1 ? " update" : " updates")]
     var srcs = [["omarchy", "Omarchy"], ["arch", "Arch"], ["aur", "AUR"]]
@@ -42,6 +44,7 @@ BarWidget {
     }
     var p = panel.pluginTotal - panel.pluginLocalCount
     if (p > 0) parts.push("Plugins " + p)
+    if (panel.incomplete) parts.push("Check incomplete")
     return parts.join(" · ")
   }
 

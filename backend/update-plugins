@@ -105,6 +105,8 @@ for id in "${ids[@]}"; do
     bounded 10 git -C "$dir" rev-parse --verify 'FETCH_HEAD^{commit}' 2>/dev/null)
   [[ ${target:-} =~ ^[0-9a-f]{40,64}$ ]] || { fail "$id"; continue; }
   [[ $head != "$target" ]] || { set_status "" "$id"; continue; }
+  # The checkout may have changed since the last check.
+  bounded 10 git -C "$dir" diff --quiet HEAD -- || { fail "$id" blocked; continue; }
   # Validate first, so a bad update never needs rolling back; then merge
   # that exact commit. --ff-only changes nothing if local work conflicts.
   validate_commit "$dir" "$target" || { fail "$id"; continue; }
