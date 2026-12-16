@@ -65,6 +65,16 @@ check_one() {
     return
   fi
   (( behind > 0 )) || return
+
+  # Compare the full incoming change. Only suppress a confirmed empty diff
+  # outside documentation and marketplace art. Keep runtime assets visible.
+  if (( ahead == 0 )) && timeout -k 5 10 git -C "$dir" diff --quiet --no-renames HEAD FETCH_HEAD -- \
+      ':(exclude,top,icase)'{README,CHANGELOG}{,.md,.rst,.txt} \
+      ':(exclude,top,icase)preview.'{png,jpg,jpeg,webp,avif,gif} \
+      ':(exclude,top,glob,icase)docs/**/*.md' \
+      ':(exclude,top,glob,icase)'{screenshots,docs}'/**/*.'{png,jpg,jpeg,webp,avif,gif}; then
+    return 0
+  fi
   manifest
 
   local status=pending

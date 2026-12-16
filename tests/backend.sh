@@ -46,3 +46,31 @@ grep -Fx edited "$plugin/local"
 git -C "$plugin" add local
 backend/check-plugins >"$tmp/result"
 grep -Fx $'plugin\texample\tDemo\t1\t2\t1\tblocked' "$tmp/result"
+
+# Start from the current upstream in a clean checkout.
+git -C "$plugin" restore --staged --worktree local
+git -C "$plugin" merge -q --ff-only FETCH_HEAD
+mkdir -p "$repo/docs" "$repo/screenshots" "$repo/assets"
+touch "$repo/preview.gif" "$repo/README.md" "$repo/docs/setup.md" "$repo/screenshots/card.png"
+git -C "$repo" add .
+commit presentation
+backend/check-plugins >"$tmp/result"
+grep -q '^checked' "$tmp/result"
+if grep -Eq '^(plugin|error)' "$tmp/result"; then exit 1; fi
+
+# A mixed change with no version bump must still surface both commits.
+echo example >"$repo/Panel.qml"
+echo example >"$repo/README.md"
+git -C "$repo" add .
+commit runtime
+backend/check-plugins >"$tmp/result"
+grep -Fx "$(printf 'plugin\texample\tDemo\t%s\t%s\t2\tpending' \
+  "$(git -C "$plugin" rev-parse --short HEAD)" "$(git -C "$repo" rev-parse --short HEAD)")" "$tmp/result"
+
+# Images outside the dedicated preview and documentation paths can be UI assets.
+git -C "$plugin" merge -q --ff-only FETCH_HEAD
+touch "$repo/assets/icon.png"
+git -C "$repo" add .
+commit icon
+backend/check-plugins >"$tmp/result"
+grep -q $'\t1\tpending$' "$tmp/result"
