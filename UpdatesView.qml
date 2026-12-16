@@ -823,7 +823,7 @@ Column {
 
   // ── Warnings ──────────────────────────────────────────────────────────
   Notice {
-    visible: !!view.ctl && view.ctl.checked && view.partial && view.phase !== "checking"
+    visible: !!view.ctl && view.ctl.checked && view.partial && view.phase !== "checking" && view.phase !== "error"
     message: !view.ctl ? ""
       : view.ctl.aurFailed && view.ctl.archFailed ? "Arch and AUR checks failed"
       : view.ctl.aurFailed ? "AUR check failed · AUR updates are not shown"
@@ -1021,7 +1021,7 @@ Column {
     readonly property int hidden: view.ctl ? view.ctl.pluginLocalCount : 0
     onHiddenChanged: if (hidden === 0) view.showLocal = false
     readonly property bool checking: view.ctl ? view.ctl.pluginChecking : false
-    readonly property bool failed: !!view.ctl && view.ctl.pluginErrors.length > 0
+    readonly property bool failed: !!view.ctl && view.ctl.pluginsIncomplete
     readonly property bool checked: view.ctl ? view.ctl.pluginCheckedMs > 0 : false
     width: parent.width
     height: Math.max(pluginHeader.implicitHeight, hiddenToggle.implicitHeight)
@@ -1156,8 +1156,9 @@ Column {
 
   // Plugins that could not be fetched.
   NoticeLine {
-    visible: !!view.ctl && view.ctl.pluginErrors.length > 0 && !view.ctl.pluginChecking
-    message: view.ctl ? "Couldn't reach " + view.ctl.pluginErrors.map(function(e) { return e.name }).join(", ")
+    visible: pluginSection.failed && !pluginSection.checking
+    message: view.ctl && view.ctl.pluginCheckFailed ? "Plugin check unavailable · retry in a moment"
+      : view.ctl ? "Couldn't reach " + view.ctl.pluginErrors.map(function(e) { return e.name }).join(", ")
       + " · not shown" : ""
     tone: view.danger
   }

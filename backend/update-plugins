@@ -50,7 +50,7 @@ bounded() {
 # not a symlink, so other files are written empty.
 validate_commit() {
   local dir=$1 commit=$2 tmp tree entry path rc=1
-  local -a files=() links=() dirs=()
+  local -a files=() dirs=()
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/updatecheck-validate.XXXXXX") || return 1
   tree=$tmp/tree
   # Listed to a file first: a listing cut short could hide a symlink.
@@ -63,7 +63,8 @@ validate_commit() {
     [[ $path == */* ]] && dirs+=("$tree/${path%/*}")
     case ${entry%% *} in
       100644 | 100755) files+=("$tree/$path") ;;
-      120000) links+=("$tree/$path") ;;
+      # Omarchy rejects all symlinks, including a linked manifest.
+      120000) rm -rf -- "$tmp"; return 1 ;;
       160000) dirs+=("$tree/$path") ;;
       *) rm -rf -- "$tmp"; return 1 ;;
     esac
@@ -72,7 +73,6 @@ validate_commit() {
   if mkdir -p -- "$tree" "${dirs[@]}" &&
     bounded 10 git -C "$dir" cat-file blob "$commit:manifest.json" >"$tree/manifest.json" 2>/dev/null; then
     for path in "${files[@]}"; do [[ -e $path ]] || : >"$path"; done
-    for path in "${links[@]}"; do ln -s symlink "$path"; done
     bounded 30 omarchy-plugin-validate "$tree" >/dev/null 2>&1 && rc=0
   fi
   rm -rf -- "$tmp"
