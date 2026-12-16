@@ -44,6 +44,10 @@ Notes:
   `git fetch` in each plugin folder. Once you've installed updates, the icon
   clears by itself: when pacman's log changes, the pending list is compared
   with the installed packages (local only, no network).
+- Plugin checks ignore changes limited to root previews, README and changelog
+  files, Markdown under `docs/`, and images under `docs/` or `screenshots/`.
+  These files arrive with the next plugin update. Code changes still appear
+  even when the plugin version stays the same.
 - Updates skips plugins with local commits or tracked edits so you can update
   them by hand. The eye button beside **PLUGINS**
   shows these plugins.
