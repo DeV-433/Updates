@@ -95,11 +95,13 @@ Panel {
   }
 
   function checkPlugins() {
-    if (checkPluginsProc.running || pluginBusy) return
+    if (pluginChecking || checkPluginsProc.running || pluginBusy) return
     pluginRecoverPending = false
     pluginFetchTotal = 0
     pluginFetchDone = 0
     pluginScanned = 0
+    pluginExit = null
+    pluginOutput = null
     pluginChecking = true
     checkPluginsProc.running = true
   }
@@ -291,7 +293,7 @@ Panel {
     if (total === 0 && incomplete) {
       if (archFailed) lines.push("Arch and Omarchy check failed")
       if (aurFailed) lines.push("AUR check failed")
-      if (pluginErrors.length) lines.push("Some plugins couldn't be checked")
+      if (pluginsIncomplete) lines.push("Some plugins couldn't be checked")
       return { glyph: "\u{F05D6}", urgency: "normal", install: false,
                headline: "Check incomplete", body: lines.join("\n") }
     }
@@ -319,7 +321,7 @@ Panel {
     if (rebootNeeded) lines.push("Restart needed after installing")
     if (archFailed || aurFailed) lines.push((archFailed ? "Arch" : "AUR") + " couldn't be checked")
 
-    if (pluginErrors.length) lines.push("Some plugins couldn't be checked")
+    if (pluginsIncomplete) lines.push("Some plugins couldn't be checked")
 
     // One source: say which ("2 Omarchy updates"); several: the total.
     var n = Commons.I18n.formatNumber(total), one = total === 1
@@ -339,11 +341,15 @@ Panel {
     ["Nothing new", "The mirrors have nothing to say to you."],
     ["Up to date", "Enjoy it while it lasts. Probably about ten minutes."]
   ]
-  readonly property bool incomplete: aurFailed || archFailed || pluginErrors.length > 0
+  property bool pluginCheckFailed: false
+  readonly property bool pluginsIncomplete: pluginCheckFailed || pluginErrors.length > 0
+  readonly property bool incomplete: aurFailed || archFailed || pluginsIncomplete
 
   function check() {
     checkPlugins()
-    if (checkProc.running) return
+    if (checking || checkProc.running) return
+    systemExit = null
+    systemOutput = null
     errorMessage = ""
     archDone = false
     aurDone = false
@@ -378,13 +384,14 @@ Panel {
     return out
   }
 
-  // The saved result of the last successful check, so a shell reload (which
+  // The saved result of the last check, so a shell reload (which
   // every plugin update causes) doesn't lose it.
   function loadSystemState(raw) {
     if (checking) return
     var m = String(raw).match(/^checked\t(\d+)$/m)
     if (!m) return
     updates = parse(raw)
+    errorMessage = archFailed && aurFailed ? "Could not check for updates" : ""
     checked = true
     lastCheckedMs = Number(m[1]) * 1000
     if (updates.length) cachedLogStat.running = true
@@ -462,19 +469,35 @@ Panel {
     onTriggered: root.nowMs = Date.now()
   }
 
+  // Process exit and the last stdout chunk can arrive in either order.
+  // Clearing the busy flags triggers the notification, so publish results first.
+  property var systemExit: null
+  property var systemOutput: null
+  function finishSystemCheck() {
+    if (!checking || systemExit === null || systemOutput === null) return
+    var rows = parse(systemOutput)
+    systemOutput = null
+    if (systemExit !== 0) {
+      errorMessage = "Could not check for updates"
+      updates = []
+    } else {
+      updates = rows
+      checked = true
+      lastCheckedMs = Date.now()
+      nowMs = lastCheckedMs
+    }
+    checking = false
+  }
+
   Process {
     id: checkProc
     command: [root.backendPath("check-updates")]
     stdout: StdioCollector {
       waitForEnd: false
       onDataChanged: root.scanSystemProgress(text)
-      onStreamFinished: root.updates = root.parse(text)
+      onStreamFinished: { root.systemOutput = text; root.finishSystemCheck() }
     }
-    onExited: function(code) {
-      root.checking = false
-      if (code !== 0) { root.errorMessage = "Could not check for updates"; root.updates = [] }
-      else { root.checked = true; root.lastCheckedMs = Date.now(); root.nowMs = root.lastCheckedMs }
-    }
+    onExited: function(code) { root.systemExit = code; root.finishSystemCheck() }
   }
 
   FileView {
@@ -576,23 +599,28 @@ Panel {
     }
   }
 
+  property var pluginExit: null
+  property var pluginOutput: null
+  function finishPluginCheck() {
+    if (!pluginChecking || pluginExit === null || pluginOutput === null) return
+    var start = pluginOutput.search(/^checked\t\d+$/m)
+    pluginCheckFailed = pluginExit !== 0 || start < 0
+    if (!pluginCheckFailed) parsePlugins(pluginOutput.slice(start))
+    pluginOutput = null
+    pluginChecking = false
+    pluginState.reload()
+    if (pluginRecoverPending) { pluginRecoverPending = false; recoverPlugins() }
+  }
+
   Process {
     id: checkPluginsProc
     command: [root.backendPath("check-plugins")]
     stdout: StdioCollector {
       waitForEnd: false
       onDataChanged: root.scanPluginProgress(text)
-      // FileView can reload after onExited has sent the notification.
-      onStreamFinished: {
-        var start = text.search(/^checked\t/m)
-        if (start >= 0) root.parsePlugins(text.slice(start))
-      }
+      onStreamFinished: { root.pluginOutput = text; root.finishPluginCheck() }
     }
-    onExited: {
-      root.pluginChecking = false
-      pluginState.reload()
-      if (root.pluginRecoverPending) { root.pluginRecoverPending = false; root.recoverPlugins() }
-    }
+    onExited: function(code) { root.pluginExit = code; root.finishPluginCheck() }
   }
 
   // Lazy content: the whole flyout tree is built on first open instead of

@@ -93,7 +93,7 @@ check_one() {
     "$(clean "$from" 40)" "$(clean "$to" 40)" "$behind" "$status"
 }
 
-tmp=$(mktemp)
+tmp=$(mktemp) || exit 1
 trap 'rm -f "$tmp" "$tmp".*' EXIT
 
 # Fetch in parallel (bounded, see MAX_JOBS above); each plugin writes its
@@ -120,5 +120,5 @@ wait
 # Don't clobber a run of update-plugins that is mid-flight.
 exec 9>"$STATE.lock"
 flock 9
-cp "$tmp" "$STATE.new" && mv "$STATE.new" "$STATE"
+cp "$tmp" "$STATE.new" && mv "$STATE.new" "$STATE" || exit 1
 cat "$STATE"

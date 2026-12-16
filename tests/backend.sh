@@ -74,3 +74,37 @@ git -C "$repo" add .
 commit icon
 backend/check-plugins >"$tmp/result"
 grep -q $'\t1\tpending$' "$tmp/result"
+
+# Current Omarchy builds the ignore list before passing it to yay.
+stub omarchy-update-aur-pkgs 'ignore_pkgs="gcc14,gcc14-libs${skipped_list:+,$skipped_list}"
+yay -Sua --ignore "$ignore_pkgs"'
+stub yay 'printf "%s\n" "gcc14 1 -> 2" "gcc14-libs 1 -> 2" "demo 1 -> 2" "warning: this is a diagnostic"'
+backend/check-updates >"$tmp/result"
+grep -Fx $'aur\tdemo\t1\t2' "$tmp/result"
+[[ $(grep -c '^aur' "$tmp/result") == 1 ]]
+
+# Never restore stale successes when both queries failed.
+stub checkupdates 'exit 1'
+stub yay 'echo offline >&2; exit 1'
+if backend/check-updates >"$tmp/result"; then exit 1; fi
+[[ $(grep -c '^error' "$tmp/cache/omarchy-updatecheck/system.tsv") == 2 ]]
+
+# A linked manifest must never be materialized as a regular file for validation.
+before=$(git -C "$plugin" rev-parse HEAD)
+git -C "$repo" mv manifest.json real.json
+ln -s real.json "$repo/manifest.json"
+git -C "$repo" add .
+commit linked
+backend/check-plugins >"$tmp/result"
+if backend/update-plugins example; then exit 1; fi
+[[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
+grep -q $'\tfailed$' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
+
+# A later valid update still succeeds.
+git -C "$repo" rm -q manifest.json
+git -C "$repo" mv real.json manifest.json
+commit repaired
+backend/check-plugins >"$tmp/result"
+backend/update-plugins example
+[[ $(git -C "$plugin" rev-parse HEAD) == "$(git -C "$repo" rev-parse HEAD)" ]]
+if grep -q '^plugin' "$tmp/cache/omarchy-updatecheck/plugins.tsv"; then exit 1; fi
