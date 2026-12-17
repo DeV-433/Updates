@@ -1,0 +1,129 @@
+{
+  "ago.day": {
+    "one": "%1 दिन पहले जाँचा",
+    "other": "%1 दिन पहले जाँचा"
+  },
+  "ago.hour": {
+    "one": "%1 घंटा पहले जाँचा",
+    "other": "%1 घंटे पहले जाँचा"
+  },
+  "ago.min": {
+    "one": "%1 मिनट पहले जाँचा",
+    "other": "%1 मिनट पहले जाँचा"
+  },
+  "error.arch": "Arch और Omarchy की जाँच विफल",
+  "error.both": "Arch और AUR की जाँच विफल",
+  "error.check": "अपडेट की जाँच नहीं हो सकी",
+  "notice.archHidden": "Arch की जाँच विफल · Arch और Omarchy अपडेट नहीं दिखाए गए",
+  "notice.aurHidden": "AUR की जाँच विफल · AUR अपडेट नहीं दिखाए गए",
+  "notice.available": {
+    "one": "%1 अपडेट उपलब्ध",
+    "other": "%1 अपडेट उपलब्ध"
+  },
+  "notice.checkFailed": "अपडेट नहीं जाँच सके",
+  "notice.failed": "%1 की जाँच नहीं हो सकी",
+  "notice.more": {
+    "one": "%2 और %1 अन्य",
+    "other": "%2 और %1 अन्य"
+  },
+  "notice.plugins": {
+    "one": "%1 प्लगइन अपडेट",
+    "other": "%1 प्लगइन अपडेट"
+  },
+  "notice.source": {
+    "one": "%2 के %1 अपडेट",
+    "other": "%2 के %1 अपडेट"
+  },
+  "plugins.commits": {
+    "one": "%1 नए कमिट · अपडेट करें",
+    "other": "%1 नए कमिट · अपडेट करें"
+  },
+  "plugins.count": "प्लगइन %1",
+  "plugins.fetching": "%2 में से %1 मिल रहे हैं…",
+  "plugins.hide": {
+    "one": "स्थानीय बदलाव वाले %1 प्लगइन · छिपाने के लिए क्लिक करें",
+    "other": "स्थानीय बदलाव वाले %1 प्लगइन · छिपाने के लिए क्लिक करें"
+  },
+  "plugins.incomplete": "कुछ प्लगइन जाँचे नहीं जा सके",
+  "plugins.install": {
+    "one": "%1 प्लगइन अपडेट इंस्टॉल करें",
+    "other": "%1 प्लगइन अपडेट इंस्टॉल करें"
+  },
+  "plugins.more": {
+    "one": "%1 और प्लगइन अपडेट इंस्टॉल करें",
+    "other": "%1 और प्लगइन अपडेट इंस्टॉल करें"
+  },
+  "plugins.progress": "प्लगइन %1/%2",
+  "plugins.show": {
+    "one": "स्थानीय बदलाव वाले %1 प्लगइन छिपे हैं · दिखाने के लिए क्लिक करें",
+    "other": "स्थानीय बदलाव वाले %1 प्लगइन छिपे हैं · दिखाने के लिए क्लिक करें"
+  },
+  "plugins.unavailable": "प्लगइन जाँच उपलब्ध नहीं है · थोड़ी देर में फिर प्रयास करें",
+  "plugins.unreachable": "%1 से संपर्क नहीं हुआ · नहीं दिखाए गए",
+  "quip.arch": "Arch उपयोगकर्ता इस तरकीब से चिढ़ते हैं।",
+  "quip.aur": "AUR में भी कुछ नहीं। अजीब है।",
+  "quip.current": "सब अपडेट है",
+  "quip.enjoy": "जब तक है, आनंद लें। शायद दस मिनट।",
+  "quip.grass": "अब थोड़ी सैर कर लें। आपका सिस्टम तैयार है।",
+  "quip.mirrors": "मिरर के पास भी कोई खबर नहीं है।",
+  "quip.packages": "आपके पैकेज इस मज़ाक से नए हैं।",
+  "quip.pacman": "pacman ने दो बार जाँचा। फिर भी कुछ नहीं।",
+  "system.all": {
+    "one": "सभी %1 सिस्टम अपडेट इंस्टॉल करें",
+    "other": "सभी %1 सिस्टम अपडेट इंस्टॉल करें"
+  },
+  "system.checkHint": "अपडेट खोजने के लिए जाँचें या R दबाएँ",
+  "system.clean": "आपका सिस्टम अपडेट है",
+  "system.filter": "%1 · %3 में से %2",
+  "system.install": {
+    "one": "%1 सिस्टम अपडेट इंस्टॉल करें",
+    "other": "%1 सिस्टम अपडेट इंस्टॉल करें"
+  },
+  "system.partial": "जाँचे गए स्रोतों में कोई अपडेट नहीं मिला",
+  "system.pending": {
+    "one": "सिस्टम अपडेट बाकी",
+    "other": "सिस्टम अपडेट बाकी"
+  },
+  "system.reboot": "मुख्य पैकेज भी हैं · बाद में रीस्टार्ट करें",
+  "tooltip.clean": "सब अपडेट है · जाँचने के लिए राइट-क्लिक करें",
+  "tooltip.failed": "जाँच विफल · फिर जाँचने के लिए राइट-क्लिक करें",
+  "tooltip.incomplete": "जाँच अधूरी · फिर जाँचने के लिए राइट-क्लिक करें",
+  "tooltip.unchecked": "अभी जाँचा नहीं · जाँचने के लिए राइट-क्लिक करें",
+  "tooltip.updates": {
+    "one": "%1 अपडेट",
+    "other": "%1 अपडेट"
+  },
+  "ui.all.caught.up": "सब अपडेट है",
+  "ui.arch.omarchy.aur.plugins": "Arch · Omarchy · AUR · प्लगइन",
+  "ui.aur.check.failed": "AUR की जाँच विफल",
+  "ui.check": "जाँचें",
+  "ui.check.failed": "जाँच विफल",
+  "ui.check.incomplete": "जाँच अधूरी",
+  "ui.checked.just.now": "अभी जाँचा गया",
+  "ui.checking": "जाँच जारी",
+  "ui.checking.for.updates.progress": "अपडेट की जाँच हो रही है…",
+  "ui.checking.progress": "जाँच जारी है…",
+  "ui.fetching.progress": "जानकारी मिल रही है…",
+  "ui.fresh.as.it.gets": "बिल्कुल नया",
+  "ui.install": "इंस्टॉल करें",
+  "ui.install.failed": "इंस्टॉल विफल",
+  "ui.install.update": "अपडेट इंस्टॉल करें",
+  "ui.installing.plugin.updates.progress": "प्लगइन अपडेट इंस्टॉल हो रहे हैं…",
+  "ui.installing.progress": "इंस्टॉल हो रहा है…",
+  "ui.local.changes.update.manually": "स्थानीय बदलाव · खुद अपडेट करें",
+  "ui.local.commits.update.manually": "स्थानीय कमिट · खुद अपडेट करें",
+  "ui.not.checked.yet": "अभी जाँचा नहीं",
+  "ui.nothing.found": "कुछ नहीं मिला",
+  "ui.nothing.new": "कुछ नया नहीं",
+  "ui.nothing.to.install": "इंस्टॉल करने के लिए कुछ नहीं",
+  "ui.nothing.to.update": "कोई अपडेट नहीं",
+  "ui.plugins": "प्लगइन",
+  "ui.plugins.heading": "प्लगइन",
+  "ui.restart.needed.after.installing": "इंस्टॉल के बाद रीस्टार्ट ज़रूरी है",
+  "ui.retry.install": "फिर इंस्टॉल करें",
+  "ui.show.all": "सभी दिखाएँ",
+  "ui.up.to.date": "अपडेट है",
+  "ui.updates.heading": "अपडेट",
+  "ui.view": "देखें",
+  "ui.zero.updates": "शून्य अपडेट"
+}

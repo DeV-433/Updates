@@ -127,18 +127,33 @@ Panel {
   // The state file is re-read every second during an install; skip the
   // re-parse (and the list re-render it would cause) when nothing changed.
   property string pluginStateRaw: "\u0000"
+  function checkedTime(seconds) {
+    const ms = Number(seconds) * 1000
+    return Number.isSafeInteger(ms) && ms > 0 && ms <= Date.now() + 60000 ? ms : 0
+  }
+
   function parsePlugins(raw) {
     raw = String(raw)
+    if (raw.length > 524288) {
+      pluginStateRaw = ""
+      pluginErrors = []
+      pluginUpdates = []
+      pluginCheckedMs = 0
+      pluginCheckFailed = true
+      return
+    }
     if (raw === pluginStateRaw) return
     pluginStateRaw = raw
     var out = [], errs = [], checkedAt = 0
     var lines = String(raw).split("\n")
-    for (var i = 0; i < lines.length && out.length < 500; i++) {
+    for (var i = 0; i < lines.length && out.length + errs.length < 500; i++) {
       var f = lines[i].split("\t")
-      if (f[0] === "checked" && f.length === 2) checkedAt = Number(f[1]) * 1000 || 0
+      if (f[0] === "checked" && f.length === 2) checkedAt = checkedTime(f[1])
       else if (f[0] === "error" && f.length >= 2)
         errs.push({ id: f[1].slice(0, 100), name: (f[2] || f[1]).slice(0, 80) })
       else if (f[0] === "plugin" && f.length === 7
+               && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(f[1]) && !f[1].includes("..")
+               && /^\d+$/.test(f[5])
                && (f[6] === "pending" || f[6] === "updating" || f[6] === "failed"
                    || f[6] === "blocked" || f[6] === "diverged"))
         out.push({ id: f[1].slice(0, 100), name: f[2].slice(0, 80), from: f[3].slice(0, 40),
@@ -387,13 +402,14 @@ Panel {
   // The saved result of the last check, so a shell reload (which
   // every plugin update causes) doesn't lose it.
   function loadSystemState(raw) {
-    if (checking) return
+    if (checking || raw.length > 1048576) return
     var m = String(raw).match(/^checked\t(\d+)$/m)
-    if (!m) return
+    const checkedAt = m ? checkedTime(m[1]) : 0
+    if (!checkedAt) return
     updates = parse(raw)
     errorMessage = archFailed && aurFailed ? strings.t("error.check") : ""
     checked = true
-    lastCheckedMs = Number(m[1]) * 1000
+    lastCheckedMs = checkedAt
     if (updates.length) cachedLogStat.running = true
     nowMs = Date.now()
   }

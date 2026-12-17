@@ -117,3 +117,28 @@ backend/check-plugins >"$tmp/result"
 grep -q $'^error\texample\t' "$tmp/result"
 if backend/update-plugins example; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
+
+# A writer killed mid-update leaves a retryable failure. A live writer owns
+# the run lock and must never be mistaken for a stale operation.
+cache="$tmp/cache/omarchy-updatecheck"
+printf 'checked\t1\nplugin\texample\tDemo\t1\t2\t1\tupdating\n' >"$cache/plugins.tsv"
+exec 7>"$cache/run.lock"
+flock 7
+rc=0
+backend/check-plugins --recover || rc=$?
+[[ $rc == 3 ]]
+grep -q $'\tupdating$' "$cache/plugins.tsv"
+exec 7>&-
+[[ $(backend/check-plugins --recover) == recovered ]]
+grep -q $'\tfailed$' "$cache/plugins.tsv"
+[[ -z $(backend/check-plugins --recover) ]]
+
+# Reject partial results on either stream, then recover on the next check.
+stub checkupdates 'head -c 1048577 /dev/zero | tr "\000" x'
+stub yay 'head -c 65537 /dev/zero | tr "\000" x >&2'
+if backend/check-updates >"$tmp/result"; then exit 1; fi
+[[ $(grep -c 'Query exceeded the output limit' "$tmp/result") == 2 ]]
+stub checkupdates 'exit 2'
+stub yay 'exit 1'
+backend/check-updates >"$tmp/result"
+if grep -q '^error' "$cache/system.tsv"; then exit 1; fi

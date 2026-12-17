@@ -44,6 +44,8 @@ Notes:
   `git fetch` in each plugin folder. Once you've installed updates, the icon
   clears by itself: when pacman's log changes, the pending list is compared
   with the installed packages (local only, no network).
+- Each package query accepts up to 1 MiB of output and 64 KiB of diagnostics.
+  An oversized response marks that source as failed and can be retried.
 - Incoming plugin manifests are limited to 64 KiB before parsing or installation.
   This limit applies to the manifest, not the Git fetch.
 - Plugin checks ignore changes limited to root previews, README and changelog
@@ -69,6 +71,11 @@ Notes:
 Omarchy install.
 
 ## Translations
+
+The interface includes English, Hindi and Arabic. Run `node tests/catalog.cjs`
+to check the translations and animation settings, and `bash tests/widget.sh`
+on Omarchy to exercise the widget in an isolated preview. Run
+`bash tests/language.sh` to verify live language switching and RTL mirroring.
 
 English strings live in `i18n/en.json`. Add a sibling catalog named for an
 Omarchy language code. Keep the same keys and numbered placeholders. Missing

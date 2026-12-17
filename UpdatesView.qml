@@ -86,12 +86,14 @@ Column {
     Text {
       textFormat: Text.PlainText
       id: arrow
-      text: "󰁔"
+      text: Commons.I18n.rightToLeft ? "󰁍" : "󰁔"
       color: Util.alpha(pair.tint, 0.7)
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
     }
     Row {
+      // Keep the common prefix and changed suffix in version order.
+      LayoutMirroring.enabled: false
       Text {
         textFormat: Text.PlainText
         id: prefix
@@ -803,7 +805,7 @@ Column {
           required property string modelData
           readonly property var seg: split.segments[modelData] || null
           visible: !!seg
-          x: seg ? seg.x : 0
+          x: !seg ? 0 : LayoutMirroring.enabled ? parent.width - seg.x - seg.w : seg.x
           width: seg ? seg.w : 0
           height: parent.height
           radius: height / 2

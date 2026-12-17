@@ -16,6 +16,26 @@ mkdir -p "$STATE_DIR"
 # Strip tabs/newlines so a field can't break the line format.
 clean() { local v=${1//[$'\t\r\n']/}; printf '%s' "${v:0:$2}"; }
 
+# Bound both streams before reading them into the shell. File-size limits on
+# the process itself would also restrict pacman's private database writes.
+query() {
+  local output=$1 errors=$2 seconds=$3 fd reader
+  local -a codes
+  shift 3
+  exec {fd}> >(head -c 65537 >"$errors")
+  reader=$!
+  timeout -k 5 "$seconds" "$@" 2>&"$fd" | head -c 1048577 >"$output"
+  codes=("${PIPESTATUS[@]}")
+  exec {fd}>&-
+  wait "$reader" || return 1
+  if (( $(stat -c %s "$output") > 1048576 || $(stat -c %s "$errors") > 65536 )); then
+    printf 'Query exceeded the output limit\n' >"$errors"
+    return 1
+  fi
+  (( codes[1] == 0 )) || return 1
+  return "${codes[0]}"
+}
+
 result=()
 emit() { printf '%s\n' "$1"; result+=("$1"); }
 
@@ -32,14 +52,15 @@ trap 'rm -rf "$tmpdir"' EXIT
 have_yay=0
 if command -v yay >/dev/null; then
   have_yay=1
-  { timeout 60 yay -Qua >"$aurfile" 2>"$aurerr"; echo $? >"$aurfile.rc"; } &
+  { query "$aurfile" "$aurerr" 60 yay -Qua; echo $? >"$aurfile.rc"; } &
   aur_pid=$!
 fi
 
 # checkupdates syncs a private copy of the db, so it needs no root. It already
 # drops packages pacman would ignore (IgnorePkg/IgnoreGroup).
 # Exit 0 = updates, 2 = none, anything else = failure.
-out=$(timeout 120 checkupdates --nocolor 2>"$errfile"); rc=$?
+query "$tmpdir/arch" "$errfile" 120 checkupdates --nocolor; rc=$?
+out=$(<"$tmpdir/arch")
 if (( rc == 0 || rc == 2 )); then
   ok=1
   # Classify against the db checkupdates just synced, so packages new to the

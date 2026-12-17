@@ -15,11 +15,17 @@ printf '%s\n' '#!/bin/bash' "printf 'total\\t0\\nchecked\\t5\\n'" >"$tmp/backend
 chmod +x "$tmp/backend/"*
 sed -i '$d' "$tmp/BarWidget.qml"
 cat >>"$tmp/BarWidget.qml" <<'QML'
+  UpdatesView { width: 440; ctl: root.panel; visible: false; LayoutMirroring.enabled: true; LayoutMirroring.childrenInherit: true }
   Component.onCompleted: Qt.callLater(function() {
     var p = root.panel
+    p.parsePlugins("checked\t9999999999999\nplugin\t../bad\tBad\t1\t2\t1\tpending")
+    if (p.pluginCheckedMs || p.pluginTotal) throw Error("Invalid cache accepted")
+    p.parsePlugins("x".repeat(524289))
+    if (!p.pluginCheckFailed || p.pluginTotal) throw Error("Oversized cache accepted")
+    p.pluginCheckFailed = false
     p.checked = true
     p.parsePlugins("checked\t1\nerror\tdemo\tDemo")
-    if (root.tooltip().indexOf("incomplete") < 0 || p.notificationContent().headline !== "Check incomplete")
+    if (root.tooltip() !== strings.t("tooltip.incomplete") || p.notificationContent().headline !== strings.t("ui.check.incomplete"))
       throw Error("Failed plugin check was reported as clean")
     p.parsePlugins("checked\t2")
     p.checking = true
@@ -42,7 +48,7 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     if (!p.pluginChecking || p.captured.length) throw Error("Notified before exit")
     p.pluginExit = 3
     p.finishPluginCheck()
-    if (p.pluginChecking || p.captured.indexOf("Check incomplete") < 0)
+    if (p.pluginChecking || p.captured.indexOf(strings.t("ui.check.incomplete")) < 0)
       throw Error("Unavailable plugin checker reported success")
     var markup = "<img src='https://example.invalid/test'>"
     p.errorMessage = markup
