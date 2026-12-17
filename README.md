@@ -44,6 +44,8 @@ Notes:
   `git fetch` in each plugin folder. Once you've installed updates, the icon
   clears by itself: when pacman's log changes, the pending list is compared
   with the installed packages (local only, no network).
+- Incoming plugin manifests are limited to 64 KiB before parsing or installation.
+  This limit applies to the manifest, not the Git fetch.
 - Plugin checks ignore changes limited to root previews, README and changelog
   files, Markdown under `docs/`, and images under `docs/` or `screenshots/`.
   These files arrive with the next plugin update. Code changes still appear
@@ -65,6 +67,12 @@ Notes:
 
 `checkupdates` (from `pacman-contrib`), `yay`, `git` and `jq`, all present on a standard
 Omarchy install.
+
+## Translations
+
+English strings live in `i18n/en.json`. Add a sibling catalog named for an
+Omarchy language code. Keep the same keys and numbered placeholders. Missing
+entries fall back to English.
 
 ## License
 

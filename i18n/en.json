@@ -1,0 +1,129 @@
+{
+  "ago.day": {
+    "one": "Checked %1 day ago",
+    "other": "Checked %1 days ago"
+  },
+  "ago.hour": {
+    "one": "Checked %1 hour ago",
+    "other": "Checked %1 hours ago"
+  },
+  "ago.min": {
+    "one": "Checked %1 min ago",
+    "other": "Checked %1 min ago"
+  },
+  "error.arch": "Arch and Omarchy check failed",
+  "error.both": "Arch and AUR checks failed",
+  "error.check": "Could not check for updates",
+  "notice.archHidden": "Arch check failed · Arch and Omarchy updates are not shown",
+  "notice.aurHidden": "AUR check failed · AUR updates are not shown",
+  "notice.available": {
+    "one": "%1 update available",
+    "other": "%1 updates available"
+  },
+  "notice.checkFailed": "Couldn't check for updates",
+  "notice.failed": "%1 couldn't be checked",
+  "notice.more": {
+    "one": "%2 and %1 more",
+    "other": "%2 and %1 more"
+  },
+  "notice.plugins": {
+    "one": "%1 plugin update",
+    "other": "%1 plugin updates"
+  },
+  "notice.source": {
+    "one": "%1 %2 update",
+    "other": "%1 %2 updates"
+  },
+  "plugins.commits": {
+    "one": "Install update · %1 new commit",
+    "other": "Install update · %1 new commits"
+  },
+  "plugins.count": "Plugins %1",
+  "plugins.fetching": "Fetching %1 of %2…",
+  "plugins.hide": {
+    "one": "%1 plugin with local changes · click to hide",
+    "other": "%1 plugins with local changes · click to hide"
+  },
+  "plugins.incomplete": "Some plugins couldn't be checked",
+  "plugins.install": {
+    "one": "Install %1 plugin update",
+    "other": "Install %1 plugin updates"
+  },
+  "plugins.more": {
+    "one": "Install %1 more plugin update",
+    "other": "Install %1 more plugin updates"
+  },
+  "plugins.progress": "Plugins %1/%2",
+  "plugins.show": {
+    "one": "%1 plugin with local changes hidden · click to show",
+    "other": "%1 plugins with local changes hidden · click to show"
+  },
+  "plugins.unavailable": "Plugin check unavailable · retry in a moment",
+  "plugins.unreachable": "Couldn't reach %1 · not shown",
+  "quip.arch": "Arch users hate this one weird trick.",
+  "quip.aur": "Even the AUR has nothing for you. Suspicious.",
+  "quip.current": "You're up to date",
+  "quip.enjoy": "Enjoy it while it lasts. Probably about ten minutes.",
+  "quip.grass": "Go touch grass. Your system already did.",
+  "quip.mirrors": "The mirrors have nothing to say to you.",
+  "quip.packages": "Your packages are newer than this joke.",
+  "quip.pacman": "pacman checked twice. Still nothing.",
+  "system.all": {
+    "one": "Install %1 system update",
+    "other": "Install all %1 system updates"
+  },
+  "system.checkHint": "Press Check (or R) to look for updates",
+  "system.clean": "Your system is up to date",
+  "system.filter": "%1 · %2 OF %3",
+  "system.install": {
+    "one": "Install %1 system update",
+    "other": "Install %1 system updates"
+  },
+  "system.partial": "No updates in the sources that were checked",
+  "system.pending": {
+    "one": "SYSTEM UPDATE PENDING",
+    "other": "SYSTEM UPDATES PENDING"
+  },
+  "system.reboot": "Includes core packages · reboot afterwards",
+  "tooltip.clean": "Up to date · right-click to check",
+  "tooltip.failed": "Check failed · right-click to retry",
+  "tooltip.incomplete": "Check incomplete · right-click to retry",
+  "tooltip.unchecked": "Not checked yet · right-click to check",
+  "tooltip.updates": {
+    "one": "%1 update",
+    "other": "%1 updates"
+  },
+  "ui.all.caught.up": "All caught up",
+  "ui.arch.omarchy.aur.plugins": "Arch · Omarchy · AUR · Plugins",
+  "ui.aur.check.failed": "AUR check failed",
+  "ui.check": "Check",
+  "ui.check.failed": "Check failed",
+  "ui.check.incomplete": "Check incomplete",
+  "ui.checked.just.now": "Checked just now",
+  "ui.checking": "Checking",
+  "ui.checking.for.updates.progress": "Checking for updates…",
+  "ui.checking.progress": "Checking…",
+  "ui.fetching.progress": "Fetching…",
+  "ui.fresh.as.it.gets": "Fresh as it gets",
+  "ui.install": "Install",
+  "ui.install.failed": "Install failed",
+  "ui.install.update": "Install update",
+  "ui.installing.plugin.updates.progress": "Installing plugin updates…",
+  "ui.installing.progress": "Installing…",
+  "ui.local.changes.update.manually": "Local changes · update manually",
+  "ui.local.commits.update.manually": "Local commits · update manually",
+  "ui.not.checked.yet": "Not checked yet",
+  "ui.nothing.found": "Nothing found",
+  "ui.nothing.new": "Nothing new",
+  "ui.nothing.to.install": "Nothing to install",
+  "ui.nothing.to.update": "Nothing to update",
+  "ui.plugins": "Plugins",
+  "ui.plugins.heading": "PLUGINS",
+  "ui.restart.needed.after.installing": "Restart needed after installing",
+  "ui.retry.install": "Retry install",
+  "ui.show.all": "Show all",
+  "ui.up.to.date": "Up to date",
+  "ui.updates.heading": "UPDATES",
+  "ui.view": "View",
+  "ui.zero.updates": "Zero updates"
+}

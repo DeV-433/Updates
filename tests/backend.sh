@@ -108,3 +108,12 @@ backend/check-plugins >"$tmp/result"
 backend/update-plugins example
 [[ $(git -C "$plugin" rev-parse HEAD) == "$(git -C "$repo" rev-parse HEAD)" ]]
 if grep -q '^plugin' "$tmp/cache/omarchy-updatecheck/plugins.tsv"; then exit 1; fi
+
+# Oversized, valid JSON must never reach the validator, even on direct install.
+before=$(git -C "$plugin" rev-parse HEAD)
+printf '%65536s' ' ' >>"$repo/manifest.json"
+commit oversized
+backend/check-plugins >"$tmp/result"
+grep -q $'^error\texample\t' "$tmp/result"
+if backend/update-plugins example; then exit 1; fi
+[[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]

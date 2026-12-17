@@ -1,9 +1,11 @@
 import QtQuick
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 BarWidget {
   id: root
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   moduleName: "io.github.devanshu.updatecheck"
 
   readonly property var panel: panelLoader.item
@@ -31,20 +33,20 @@ BarWidget {
 
   // "5 updates · Arch 2 · AUR 1 · Plugins 2"
   function tooltip() {
-    if (checking) return "Checking for updates…"
-    if (installing) return "Installing plugin updates…"
-    if (panel && panel.errorMessage) return "Check failed · right-click to retry"
-    if (total === 0 && panel && panel.incomplete) return "Check incomplete · right-click to retry"
-    if (total === 0) return (panel && panel.checked ? "Up to date" : "Not checked yet") + " · right-click to check"
-    var parts = [total + (total === 1 ? " update" : " updates")]
+    if (checking) return strings.t("ui.checking.for.updates.progress")
+    if (installing) return strings.t("ui.installing.plugin.updates.progress")
+    if (panel && panel.errorMessage) return strings.t("tooltip.failed")
+    if (total === 0 && panel && panel.incomplete) return strings.t("tooltip.incomplete")
+    if (total === 0) return panel && panel.checked ? strings.t("tooltip.clean") : strings.t("tooltip.unchecked")
+    var parts = [strings.tn("tooltip.updates", total).arg(Commons.I18n.formatNumber(total))]
     var srcs = [["omarchy", "Omarchy"], ["arch", "Arch"], ["aur", "AUR"]]
     for (var i = 0; i < srcs.length; i++) {
       var n = panel.count(srcs[i][0])
-      if (n > 0) parts.push(srcs[i][1] + " " + n)
+      if (n > 0) parts.push(srcs[i][1] + " " + Commons.I18n.formatNumber(n))
     }
     var p = panel.pluginTotal - panel.pluginLocalCount
-    if (p > 0) parts.push("Plugins " + p)
-    if (panel.incomplete) parts.push("Check incomplete")
+    if (p > 0) parts.push(strings.t("plugins.count").arg(Commons.I18n.formatNumber(p)))
+    if (panel.incomplete) parts.push(strings.t("ui.check.incomplete"))
     return parts.join(" · ")
   }
 

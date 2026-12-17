@@ -7,6 +7,7 @@ import qs.Commons as Commons
 // this view can also be rendered on its own with mock data.
 Column {
   id: view
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   property var ctl: null
 
@@ -20,7 +21,8 @@ Column {
       && (view.phase === "checking" || (!!view.ctl && view.ctl.pluginChecking))
     from: 0
     to: 1
-    duration: 1200
+    duration: Style.duration(1200)
+    easing.type: Easing.Linear
     loops: Animation.Infinite
     onRunningChanged: if (!running) view.sweepPhase = 0
   }
@@ -204,8 +206,8 @@ Column {
           running: pulseDot.visible && view.live && !Style.reduceMotion
           loops: Animation.Infinite
           onRunningChanged: if (!running) pulseDot.opacity = 1
-          NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutSine }
-          NumberAnimation { to: 1; duration: 600; easing.type: Easing.InOutSine }
+          NumberAnimation { to: 0.25; duration: Style.duration(240); easing.type: Easing.OutCubic }
+          NumberAnimation { to: 1; duration: Style.duration(240); easing.type: Easing.OutCubic }
         }
       }
       Text {
@@ -312,7 +314,7 @@ Column {
     height: Style.space(24)
     opacity: more ? 1 : 0
     visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
+    Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
     gradient: Gradient {
       GradientStop { position: 0.0; color: fade.atTop ? Commons.Color.popups.background : "transparent" }
       GradientStop { position: 1.0; color: fade.atTop ? "transparent" : Commons.Color.popups.background }
@@ -417,7 +419,7 @@ Column {
   }
   move: Transition {
     NumberAnimation { property: "y"; duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
-    NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180) }
+    NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180); easing.type: Easing.OutCubic }
   }
 
   // Keyboard filter (Panel.qml): 1/2/3 pick a repo, 0 shows all.
@@ -446,7 +448,7 @@ Column {
 
       Text {
         textFormat: Text.PlainText
-        text: "UPDATES"
+        text: strings.t("ui.updates.heading")
         color: view.muted
         font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
@@ -459,7 +461,7 @@ Column {
         elide: Text.ElideRight
         // The checking hero already lists the sources, so keep the last check
         // time here while a new one runs.
-        text: view.ago !== "" ? view.ago : "Arch · Omarchy · AUR · Plugins"
+        text: view.ago !== "" ? view.ago : strings.t("ui.arch.omarchy.aur.plugins")
         color: view.fg
         opacity: 0.7
         font.family: Style.font.family
@@ -474,7 +476,7 @@ Column {
       bordered: true
       iconText: "󰑐"
       iconSpinning: view.ctl ? view.ctl.checking : false
-      text: view.phase === "checking" ? "Checking" : "Check"
+      text: view.phase === "checking" ? strings.t("ui.checking") : strings.t("ui.check")
       enabled: view.phase !== "checking" && !(view.ctl && view.ctl.pluginChecking)
       onClicked: if (view.ctl) view.ctl.check()
     }
@@ -544,10 +546,10 @@ Column {
           width: parent.width
           textFormat: Text.PlainText
           elide: Text.ElideRight
-          text: view.phase === "clean" ? (view.partial ? "Nothing found" : "All caught up")
-            : view.phase === "error" ? "Check failed"
-            : view.phase === "checking" ? "Checking…"
-            : "Not checked yet"
+          text: view.phase === "clean" ? (view.partial ? strings.t("ui.nothing.found") : strings.t("ui.all.caught.up"))
+            : view.phase === "error" ? strings.t("ui.check.failed")
+            : view.phase === "checking" ? strings.t("ui.checking.progress")
+            : strings.t("ui.not.checked.yet")
           color: view.fg
           font.family: Style.font.family
           font.pixelSize: Style.font.heading
@@ -573,8 +575,8 @@ Column {
             tint: view.ctl ? view.ctl.repoColor("aur") : view.fg
           }
           SourceChip {
-            label: !view.ctl || !view.ctl.pluginChecking || view.ctl.pluginFetchTotal === 0 ? "Plugins"
-              : "Plugins " + view.ctl.pluginFetchDone + "/" + view.ctl.pluginFetchTotal
+            label: !view.ctl || !view.ctl.pluginChecking || view.ctl.pluginFetchTotal === 0 ? strings.t("ui.plugins")
+              : strings.t("plugins.progress").arg(Commons.I18n.formatNumber(view.ctl.pluginFetchDone)).arg(Commons.I18n.formatNumber(view.ctl.pluginFetchTotal))
             done: !!view.ctl && !view.ctl.pluginChecking
             tint: view.pluginTint
           }
@@ -584,9 +586,9 @@ Column {
           visible: view.phase !== "checking"
           textFormat: Text.PlainText
           wrapMode: Text.Wrap
-          text: view.phase === "clean" ? (view.partial ? "No updates in the sources that were checked" : "Your system is up to date")
+          text: view.phase === "clean" ? (view.partial ? strings.t("system.partial") : strings.t("system.clean"))
             : view.phase === "error" ? (!view.ctl ? "" : view.ctl.archError || view.ctl.aurError || view.ctl.errorMessage)
-            : "Press Check (or R) to look for updates"
+            : strings.t("system.checkHint")
           color: view.muted
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
@@ -660,7 +662,7 @@ Column {
         }
         Text {
           textFormat: Text.PlainText
-          text: view.total === 1 ? "SYSTEM UPDATE PENDING" : "SYSTEM UPDATES PENDING"
+          text: strings.tn("system.pending", view.total)
           color: view.muted
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
@@ -693,7 +695,7 @@ Column {
             color: selected ? Util.alpha(tint, 0.14) : legendMouse.containsMouse && n > 0 ? Util.alpha(tint, 0.07) : "transparent"
             opacity: n === 0 ? 0.35 : dimmed ? 0.45 : 1
             Behavior on color { ColorAnimation { duration: Style.duration(120) } }
-            Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
+            Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
 
             Rectangle {
               id: dot
@@ -809,7 +811,7 @@ Column {
           opacity: view.filter === "all" || view.filter === modelData ? 1 : 0.3
           Behavior on x { NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
           Behavior on width { NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
-          Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
+          Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
         }
       }
     }
@@ -818,17 +820,17 @@ Column {
   NoticeLine {
     visible: view.phase === "pending" && !!view.ctl && view.ctl.rebootNeeded
     glyph: "󰜉"
-    message: "Includes core packages · reboot afterwards"
+    message: strings.t("system.reboot")
   }
 
   // ── Warnings ──────────────────────────────────────────────────────────
   Notice {
     visible: !!view.ctl && view.ctl.checked && view.partial && view.phase !== "checking" && view.phase !== "error"
     message: !view.ctl ? ""
-      : view.ctl.aurFailed && view.ctl.archFailed ? "Arch and AUR checks failed"
-      : view.ctl.aurFailed ? "AUR check failed · AUR updates are not shown"
+      : view.ctl.aurFailed && view.ctl.archFailed ? strings.t("error.both")
+      : view.ctl.aurFailed ? strings.t("notice.aurHidden")
         + (view.ctl.aurError ? "\n" + view.ctl.aurError : "")
-      : "Arch check failed · Arch and Omarchy updates are not shown"
+      : strings.t("notice.archHidden")
         + (view.ctl.archError ? "\n" + view.ctl.archError : "")
   }
 
@@ -862,9 +864,8 @@ Column {
       anchors.leftMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      text: !view.ctl ? "" : view.ctl.sourceLabel(view.filter).toUpperCase()
-        + " · " + Commons.I18n.formatNumber(view.shown.length)
-        + " OF " + Commons.I18n.formatNumber(view.total)
+      text: !view.ctl ? "" : strings.t("system.filter").arg(view.ctl.sourceLabel(view.filter).toUpperCase())
+        .arg(Commons.I18n.formatNumber(view.shown.length)).arg(Commons.I18n.formatNumber(view.total))
       color: view.muted
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
@@ -876,7 +877,7 @@ Column {
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      text: "Show all"
+      text: strings.t("ui.show.all")
       color: filterMouse.containsMouse ? Commons.Color.accent : view.muted
       Behavior on color { ColorAnimation { duration: Style.duration(120) } }
       font.family: Style.font.family
@@ -920,7 +921,7 @@ Column {
       }
       displaced: Transition {
         NumberAnimation { property: "y"; duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
-        NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180) }
+        NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180); easing.type: Easing.OutCubic }
       }
       Behavior on height { NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
 
@@ -1002,9 +1003,9 @@ Column {
     bordered: true
     selected: true
     iconText: "󰇚"
-    text: view.total === 1 ? "Install 1 system update"
-      : "Install " + (view.filter !== "all" ? "all " : "")
-        + Commons.I18n.formatNumber(view.total) + " system updates"
+    text: view.filter !== "all"
+      ? strings.tn("system.all", view.total).arg(Commons.I18n.formatNumber(view.total))
+      : strings.tn("system.install", view.total).arg(Commons.I18n.formatNumber(view.total))
     onClicked: if (view.ctl) view.ctl.runUpdate()
   }
 
@@ -1035,7 +1036,7 @@ Column {
       Text {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
-        text: "PLUGINS"
+        text: strings.t("ui.plugins.heading")
         color: view.muted
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
@@ -1090,7 +1091,8 @@ Column {
         RotationAnimator on rotation {
           running: pluginSection.checking && view.live && !Style.reduceMotion
           from: 0; to: 360
-          duration: 1400
+          duration: Style.duration(1400)
+          easing.type: Easing.Linear
           loops: Animation.Infinite
           onRunningChanged: if (!running) pluginGlyph.rotation = 0
         }
@@ -1101,10 +1103,10 @@ Column {
         textFormat: Text.PlainText
         text: pluginSection.checking
           ? (view.ctl && view.ctl.pluginFetchTotal > 0
-             ? "Fetching " + view.ctl.pluginFetchDone + " of " + view.ctl.pluginFetchTotal + "…" : "Fetching…")
-          : pluginSection.failed ? "Check incomplete"
-          : pluginSection.checked ? "Nothing to install"
-          : "Not checked yet"
+             ? strings.t("plugins.fetching").arg(Commons.I18n.formatNumber(view.ctl.pluginFetchDone)).arg(Commons.I18n.formatNumber(view.ctl.pluginFetchTotal)) : strings.t("ui.fetching.progress"))
+          : pluginSection.failed ? strings.t("ui.check.incomplete")
+          : pluginSection.checked ? strings.t("ui.nothing.to.install")
+          : strings.t("ui.not.checked.yet")
         color: view.muted
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
@@ -1122,9 +1124,9 @@ Column {
       iconText: view.showLocal ? "󰈉" : "󰈈"
       foreground: view.showLocal ? Commons.Color.accent : view.muted
       hoverColor: Commons.Color.accent
-      tooltipText: (pluginSection.hidden === 1 ? "1 plugin with local changes"
-          : Commons.I18n.formatNumber(pluginSection.hidden) + " plugins with local changes")
-        + (view.showLocal ? " · click to hide" : " hidden · click to show")
+      tooltipText: view.showLocal
+        ? strings.tn("plugins.hide", pluginSection.hidden).arg(Commons.I18n.formatNumber(pluginSection.hidden))
+        : strings.tn("plugins.show", pluginSection.hidden).arg(Commons.I18n.formatNumber(pluginSection.hidden))
       onClicked: view.showLocal = !view.showLocal
     }
   }
@@ -1157,9 +1159,8 @@ Column {
   // Plugins that could not be fetched.
   NoticeLine {
     visible: pluginSection.failed && !pluginSection.checking
-    message: view.ctl && view.ctl.pluginCheckFailed ? "Plugin check unavailable · retry in a moment"
-      : view.ctl ? "Couldn't reach " + view.ctl.pluginErrors.map(function(e) { return e.name }).join(", ")
-      + " · not shown" : ""
+    message: view.ctl && view.ctl.pluginCheckFailed ? strings.t("plugins.unavailable")
+      : view.ctl ? strings.t("plugins.unreachable").arg(view.ctl.pluginErrors.map(function(e) { return e.name }).join(", ")) : ""
     tone: view.danger
   }
 
@@ -1195,7 +1196,7 @@ Column {
       }
       displaced: Transition {
         NumberAnimation { property: "y"; duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
-        NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180) }
+        NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180); easing.type: Easing.OutCubic }
       }
       Behavior on height { NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
 
@@ -1281,10 +1282,10 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             visible: pluginRow.st !== "pending"
             textFormat: Text.PlainText
-            text: pluginRow.st === "updating" ? "Installing…"
-              : pluginRow.st === "failed" ? "Install failed"
-              : pluginRow.st === "blocked" ? "Local changes · update manually"
-              : pluginRow.st === "diverged" ? "Local commits · update manually"
+            text: pluginRow.st === "updating" ? strings.t("ui.installing.progress")
+              : pluginRow.st === "failed" ? strings.t("ui.install.failed")
+              : pluginRow.st === "blocked" ? strings.t("ui.local.changes.update.manually")
+              : pluginRow.st === "diverged" ? strings.t("ui.local.commits.update.manually")
               : ""
             color: pluginRow.st === "updating" ? view.muted : pluginRow.tint
             font.family: Style.font.family
@@ -1312,10 +1313,9 @@ Column {
             iconText: pluginRow.st === "failed" ? "󰑐" : pluginRow.stuck ? "󰀪" : "󰇚"
             foreground: pluginRow.st === "pending" ? view.fg : pluginRow.tint
             hoverColor: pluginRow.tint
-            tooltipText: pluginRow.st === "failed" ? "Retry install"
-              : pluginRow.modelData.commits > 0 ? "Install update · " + (pluginRow.modelData.commits === 1 ? "1 new commit"
-                  : Commons.I18n.formatNumber(pluginRow.modelData.commits) + " new commits")
-              : "Install update"
+            tooltipText: pluginRow.st === "failed" ? strings.t("ui.retry.install")
+              : pluginRow.modelData.commits > 0 ? strings.tn("plugins.commits", pluginRow.modelData.commits).arg(Commons.I18n.formatNumber(pluginRow.modelData.commits))
+              : strings.t("ui.install.update")
             onClicked: if (view.ctl) view.ctl.updatePlugins([pluginRow.modelData.id])
           }
 
@@ -1333,7 +1333,8 @@ Column {
             RotationAnimator on rotation {
               running: rowSpinner.visible && view.live && !Style.reduceMotion
               from: 0; to: 360
-              duration: 1200
+              duration: Style.duration(1200)
+              easing.type: Easing.Linear
               loops: Animation.Infinite
               onRunningChanged: if (!running) rowSpinner.rotation = 0
             }
@@ -1353,13 +1354,12 @@ Column {
     // Spins only when everything left is installing; otherwise it offers the rest.
     readonly property bool allBusy: !!view.ctl && view.ctl.pluginBusy && view.ctl.pluginUpdatable.length === 0
     readonly property int remaining: view.ctl ? view.ctl.pluginUpdatable.length : 0
-    readonly property string more: view.ctl && view.ctl.pluginBusy ? " more" : ""
     iconText: allBusy ? "󰓦" : "󰇚"
     iconSpinning: allBusy
     text: !view.ctl ? ""
-      : allBusy ? "Installing plugin updates…"
-      : remaining === 1 ? "Install 1" + more + " plugin update"
-      : "Install " + Commons.I18n.formatNumber(remaining) + more + " plugin updates"
+      : allBusy ? strings.t("ui.installing.plugin.updates.progress")
+      : view.ctl.pluginBusy ? strings.tn("plugins.more", remaining).arg(Commons.I18n.formatNumber(remaining))
+      : strings.tn("plugins.install", remaining).arg(Commons.I18n.formatNumber(remaining))
     onClicked: if (view.ctl) view.ctl.updateAllPlugins()
   }
 }
