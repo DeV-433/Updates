@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
 cp manifest.json *.qml "$tmp/"
+cp -r i18n "$tmp/"
 sed -i -e 's/path: root\.\(plugin\|system\)StatePath/path: ""/' \
   -e 's/notifyProc.running = true/root.captured = args/' \
   -e '/property int notifyId/a\  property var captured: []' "$tmp/Panel.qml"

@@ -7,6 +7,7 @@ import qs.Commons as Commons
 
 Panel {
   id: root
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   moduleName: "io.github.devanshu.updatecheck"
   manageIpc: false
 
@@ -198,12 +199,12 @@ Panel {
     var last = Math.max(lastCheckedMs, pluginCheckedMs)
     if (last <= 0) return ""
     var m = Math.floor((nowMs - last) / 60000)
-    if (m < 1) return "Checked just now"
-    if (m < 60) return "Checked " + m + " min ago"
+    if (m < 1) return strings.t("ui.checked.just.now")
+    if (m < 60) return strings.tn("ago.min", m).arg(Commons.I18n.formatNumber(m))
     var h = Math.floor(m / 60)
-    if (h < 24) return "Checked " + h + (h === 1 ? " hour ago" : " hours ago")
+    if (h < 24) return strings.tn("ago.hour", h).arg(Commons.I18n.formatNumber(h))
     var d = Math.floor(h / 24)
-    return "Checked " + d + (d === 1 ? " day ago" : " days ago")
+    return strings.tn("ago.day", d).arg(Commons.I18n.formatNumber(d))
   }
 
   // Right-click on the bar: check, then report the result as a notification
@@ -231,8 +232,8 @@ Panel {
     if (notifyId > 0) args.push("-r", String(notifyId))
     args.push("--body-text", n.body, n.headline)
     // Clicking the card runs the first action, so "View" (harmless) goes first.
-    args.push("--action", "View", "omarchy-shell", "-q", "shell", "summon", moduleName, "{}")
-    if (n.install) args.push("--action", "Install", "omarchy-launch-floating-terminal-with-presentation", "omarchy-update")
+    args.push("--action", strings.t("ui.view"), "omarchy-shell", "-q", "shell", "summon", moduleName, "{}")
+    if (n.install) args.push("--action", strings.t("ui.install"), "omarchy-launch-floating-terminal-with-presentation", "omarchy-update")
     notifyProc.command = args
     notifyProc.running = true
   }
@@ -285,17 +286,17 @@ Panel {
   function notificationContent() {
     if (errorMessage !== "") {
       return { glyph: "\u{F05D6}", urgency: "normal", install: false,
-               headline: "Couldn't check for updates",
+               headline: strings.t("notice.checkFailed"),
                body: (archError || aurError || errorMessage).slice(0, 200) }
     }
     var shownPlugins = pluginUpdates.filter(function(p) { return !isLocal(p) })
     var lines = []
     if (total === 0 && incomplete) {
-      if (archFailed) lines.push("Arch and Omarchy check failed")
-      if (aurFailed) lines.push("AUR check failed")
-      if (pluginsIncomplete) lines.push("Some plugins couldn't be checked")
+      if (archFailed) lines.push(strings.t("error.arch"))
+      if (aurFailed) lines.push(strings.t("ui.aur.check.failed"))
+      if (pluginsIncomplete) lines.push(strings.t("plugins.incomplete"))
       return { glyph: "\u{F05D6}", urgency: "normal", install: false,
-               headline: "Check incomplete", body: lines.join("\n") }
+               headline: strings.t("ui.check.incomplete"), body: lines.join("\n") }
     }
     if (total === 0) {
       var quip = upToDateQuips[Math.floor(Math.random() * upToDateQuips.length)]
@@ -310,36 +311,35 @@ Panel {
     var names = updates.map(function(u) { return u.name })
         .concat(shownPlugins.map(function(p) { return p.name }))
     var shown = names.slice(0, 3).join(", ")
-    if (names.length > 3) shown += " and " + Commons.I18n.formatNumber(names.length - 3) + " more"
+    if (names.length > 3) shown = strings.tn("notice.more", names.length - 3).arg(Commons.I18n.formatNumber(names.length - 3)).arg(shown)
     lines.push(shown)
     var parts = []
     ;["omarchy", "arch", "aur"].forEach(function(s) {
       if (count(s) > 0) parts.push(sourceLabel(s) + " " + Commons.I18n.formatNumber(count(s)))
     })
-    if (shownPlugins.length > 0) parts.push("Plugins " + Commons.I18n.formatNumber(shownPlugins.length))
+    if (shownPlugins.length > 0) parts.push(strings.t("plugins.count").arg(Commons.I18n.formatNumber(shownPlugins.length)))
     if (parts.length > 1) lines.push(parts.join("  ·  "))
-    if (rebootNeeded) lines.push("Restart needed after installing")
-    if (archFailed || aurFailed) lines.push((archFailed ? "Arch" : "AUR") + " couldn't be checked")
+    if (rebootNeeded) lines.push(strings.t("ui.restart.needed.after.installing"))
+    if (archFailed || aurFailed) lines.push(strings.t("notice.failed").arg(archFailed ? "Arch" : "AUR"))
 
-    if (pluginsIncomplete) lines.push("Some plugins couldn't be checked")
+    if (pluginsIncomplete) lines.push(strings.t("plugins.incomplete"))
 
     // One source: say which ("2 Omarchy updates"); several: the total.
-    var n = Commons.I18n.formatNumber(total), one = total === 1
-    var headline = parts.length > 1 ? n + (one ? " update available" : " updates available")
-        : shownPlugins.length > 0 ? n + (one ? " plugin update" : " plugin updates")
-        : n + " " + sourceLabel(updates[0].source) + (one ? " update" : " updates")
+    var headline = parts.length > 1 ? strings.tn("notice.available", total).arg(Commons.I18n.formatNumber(total))
+        : shownPlugins.length > 0 ? strings.tn("notice.plugins", total).arg(Commons.I18n.formatNumber(total))
+        : strings.tn("notice.source", total).arg(Commons.I18n.formatNumber(total)).arg(sourceLabel(updates[0].source))
     return { glyph: "\u{F03D5}", urgency: "low", install: systemTotal > 0, stack: true,
              headline: headline, body: lines.join("\n") }
   }
   // [headline, body] for the up-to-date card.
   readonly property var upToDateQuips: [
-    ["Nothing to update", "pacman checked twice. Still nothing."],
-    ["You're up to date", "Go touch grass. Your system already did."],
-    ["All caught up", "Even the AUR has nothing for you. Suspicious."],
-    ["Fresh as it gets", "Your packages are newer than this joke."],
-    ["Zero updates", "Arch users hate this one weird trick."],
-    ["Nothing new", "The mirrors have nothing to say to you."],
-    ["Up to date", "Enjoy it while it lasts. Probably about ten minutes."]
+    [strings.t("ui.nothing.to.update"), strings.t("quip.pacman")],
+    [strings.t("quip.current"), strings.t("quip.grass")],
+    [strings.t("ui.all.caught.up"), strings.t("quip.aur")],
+    [strings.t("ui.fresh.as.it.gets"), strings.t("quip.packages")],
+    [strings.t("ui.zero.updates"), strings.t("quip.arch")],
+    [strings.t("ui.nothing.new"), strings.t("quip.mirrors")],
+    [strings.t("ui.up.to.date"), strings.t("quip.enjoy")]
   ]
   property bool pluginCheckFailed: false
   readonly property bool pluginsIncomplete: pluginCheckFailed || pluginErrors.length > 0
@@ -391,7 +391,7 @@ Panel {
     var m = String(raw).match(/^checked\t(\d+)$/m)
     if (!m) return
     updates = parse(raw)
-    errorMessage = archFailed && aurFailed ? "Could not check for updates" : ""
+    errorMessage = archFailed && aurFailed ? strings.t("error.check") : ""
     checked = true
     lastCheckedMs = Number(m[1]) * 1000
     if (updates.length) cachedLogStat.running = true
@@ -478,7 +478,7 @@ Panel {
     var rows = parse(systemOutput)
     systemOutput = null
     if (systemExit !== 0) {
-      errorMessage = "Could not check for updates"
+      errorMessage = strings.t("error.check")
       updates = []
     } else {
       updates = rows

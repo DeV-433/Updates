@@ -21,6 +21,8 @@
 # check-plugins --recover: if no update is running, turns any "updating" left
 # behind by an update that died into "failed". Prints "recovered" if it did.
 set -u
+source "$(dirname "$0")/manifest.sh" || exit 1
+bounded() { local limit=$1; shift; timeout -k 2 "$limit" "$@" 8>&-; }
 export GIT_TERMINAL_PROMPT=0
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
@@ -84,7 +86,12 @@ check_one() {
     status=blocked
   fi
 
-  to=$(timeout -k 5 10 git -C "$dir" cat-file blob FETCH_HEAD:manifest.json 2>/dev/null | jq -r '.version // empty' 2>/dev/null)
+  local incoming
+  if ! incoming=$(read_manifest "$dir" FETCH_HEAD); then
+    printf 'error\t%s\t%s\n' "$id" "$(clean "${name:-$id}" 80)"
+    return
+  fi
+  to=$(jq -r '.version | strings | select(length <= 40)' <<<"$incoming" 2>/dev/null)
   if [[ -z $from || -z $to || $from == "$to" ]]; then
     from=$(timeout -k 5 10 git -C "$dir" rev-parse --short HEAD)
     to=$(timeout -k 5 10 git -C "$dir" rev-parse --short FETCH_HEAD)

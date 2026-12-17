@@ -61,10 +61,10 @@ Item {
     property int delay: 0
     loops: Animation.Infinite
     onRunningChanged: if (!running) target.opacity = 1
-    PauseAnimation { duration: pulse.delay }
-    NumberAnimation { target: pulse.target; property: "opacity"; to: 0.3; duration: 300; easing.type: Easing.InOutSine }
-    NumberAnimation { target: pulse.target; property: "opacity"; to: 1; duration: 300; easing.type: Easing.InOutSine }
-    PauseAnimation { duration: 400 - pulse.delay }
+    PauseAnimation { duration: Style.duration(pulse.delay) }
+    NumberAnimation { target: pulse.target; property: "opacity"; to: 0.3; duration: Style.duration(240); easing.type: Easing.OutCubic }
+    NumberAnimation { target: pulse.target; property: "opacity"; to: 1; duration: Style.duration(240); easing.type: Easing.OutCubic }
+    PauseAnimation { duration: Style.duration(520 - pulse.delay) }
   }
 
   component Layer: Item {

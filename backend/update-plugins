@@ -7,6 +7,7 @@
 # Launched detached: pulling any plugin makes the shell reload every plugin,
 # which would kill a process the flyout owned.
 set -u
+source "$(dirname "$0")/manifest.sh" || exit 1
 export GIT_TERMINAL_PROMPT=0
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
@@ -71,7 +72,7 @@ validate_commit() {
   done <"$tmp/list"
 
   if mkdir -p -- "$tree" "${dirs[@]}" &&
-    bounded 10 git -C "$dir" cat-file blob "$commit:manifest.json" >"$tree/manifest.json" 2>/dev/null; then
+    read_manifest "$dir" "$commit" >"$tree/manifest.json" 2>/dev/null; then
     for path in "${files[@]}"; do [[ -e $path ]] || : >"$path"; done
     bounded 30 omarchy-plugin-validate "$tree" >/dev/null 2>&1 && rc=0
   fi
