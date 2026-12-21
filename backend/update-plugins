@@ -1,5 +1,5 @@
 #!/bin/bash
-# update-plugins <id>...
+# update-plugins <id@full-commit>...
 # Updates the given git-managed plugins the way `omarchy plugin update --yes`
 # does, but validates the fetched commit before fast-forwarding (so nothing
 # ever needs rolling back and local changes are never discarded), records progress
@@ -17,15 +17,20 @@ STATE="$STATE_DIR/plugins.tsv"
 mkdir -p "$STATE_DIR"
 touch "$STATE"
 
-# set_status <status|""> <id>...  — "" drops the lines (they're up to date).
+# A newer check may have replaced the row while this request was queued.
+# Only claim and change the selected revision, under the run lock.
 set_status() {
-  local st=$1
-  shift
   (
-    flock 9
-    awk -F'\t' -v OFS='\t' -v st="$st" -v ids=" $* " '
-      $1 == "plugin" && index(ids, " " $2 " ") { if (st == "") next; $7 = st }
-      { print }' "$STATE" >"$STATE.new" && mv "$STATE.new" "$STATE"
+    flock 9 || exit 1
+    awk -F'\t' -v OFS='\t' -v st="$1" -v key="$2" '
+      $1 == "plugin" && ($2 "@" $8) == key {
+        if (st == "updating" && $7 != "pending" && $7 != "failed") exit 1
+        found = 1
+        if (st == "") next
+        $7 = st
+      }
+      { print }
+      END { if (!found) exit 1 }' "$STATE" >"$STATE.new" && mv "$STATE.new" "$STATE"
   ) 9>"$STATE.lock"
 }
 
@@ -80,39 +85,47 @@ validate_commit() {
   return $rc
 }
 
-ids=()
-for id in "$@"; do
-  [[ $id =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $id != *..* ]] || continue
-  [[ -d $PLUGINS_DIR/$id/.git ]] || continue
-  ids+=("$id")
+# Reject the whole command before doing any work if a pin is missing.
+(( $# )) || exit 1
+for key in "$@"; do
+  [[ $key =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[0-9a-f]{40}([0-9a-f]{24})?$ && $key != *..* ]] || exit 1
 done
-(( ${#ids[@]} )) || exit 0
 
-set_status updating "${ids[@]}"
-
-# One run at a time, and never during check-plugins: a second click waits
-# here for the first run (its rows already show "updating").
 exec 8>"$STATE_DIR/run.lock"
-flock -w $((DEADLINE - SECONDS)) 8 || { set_status failed "${ids[@]}"; exit 1; }
-# A check that finished while we waited rewrote the file; mark them again.
-set_status updating "${ids[@]}"
+flock -w $((DEADLINE - SECONDS)) 8 || exit 1
 
-updated=() failed=()
-fail() { set_status "${2:-failed}" "$1"; failed+=("$1"); }
-for id in "${ids[@]}"; do
-  dir="$PLUGINS_DIR/$id" head= target=
-  bounded 60 git -C "$dir" fetch --quiet origin HEAD || { fail "$id"; continue; }
-  { read -r head && read -r target; } < <(bounded 10 git -C "$dir" rev-parse --verify HEAD 2>/dev/null &&
-    bounded 10 git -C "$dir" rev-parse --verify 'FETCH_HEAD^{commit}' 2>/dev/null)
-  [[ ${target:-} =~ ^[0-9a-f]{40,64}$ ]] || { fail "$id"; continue; }
-  [[ $head != "$target" ]] || { set_status "" "$id"; continue; }
+# Claim the entire batch before the first fetch so polling keeps every
+# queued button disabled, including across a shell reload.
+claimed=() updated=() failed=() stale=()
+for key in "$@"; do
+  if set_status updating "$key"; then
+    claimed+=("$key")
+  else
+    failed+=("${key%@*}")
+    stale+=("${key%@*}")
+  fi
+done
+
+fail() { set_status "${1:-failed}" "$key"; failed+=("$id"); }
+for key in "${claimed[@]}"; do
+  id=${key%@*}
+  target=${key#*@}
+  dir="$PLUGINS_DIR/$id"
+  [[ -d $dir/.git ]] || { fail; continue; }
+  bounded 60 git -C "$dir" fetch --quiet --no-tags origin HEAD || { fail; continue; }
+  fetched=$(bounded 10 git -C "$dir" rev-parse --verify 'FETCH_HEAD^{commit}') || { fail; continue; }
+  # Never substitute a newer tip, even if its manifest version is identical.
+  [[ $fetched == "$target" ]] || { stale+=("$id"); fail; continue; }
+  head=$(bounded 10 git -C "$dir" rev-parse --verify HEAD) || { fail; continue; }
+  [[ $head != "$target" ]] || { set_status "" "$key"; continue; }
+  bounded 10 git -C "$dir" merge-base --is-ancestor "$head" "$target" || { fail diverged; continue; }
   # The checkout may have changed since the last check.
-  bounded 10 git -C "$dir" diff --quiet HEAD -- || { fail "$id" blocked; continue; }
+  bounded 10 git -C "$dir" diff --quiet HEAD -- || { fail blocked; continue; }
   # Validate first, so a bad update never needs rolling back; then merge
   # that exact commit. --ff-only changes nothing if local work conflicts.
-  validate_commit "$dir" "$target" || { fail "$id"; continue; }
-  bounded 120 git -C "$dir" merge --ff-only "$target" >/dev/null 2>&1 || { fail "$id" blocked; continue; }
-  set_status "" "$id"
+  validate_commit "$dir" "$target" || { fail; continue; }
+  bounded 120 git -C "$dir" merge --ff-only "$target" >/dev/null 2>&1 || { fail blocked; continue; }
+  set_status "" "$key"
   updated+=("$id")
 done
 
@@ -129,5 +142,6 @@ if (( ${#failed[@]} )); then
 elif (( ${#updated[@]} )); then
   msg="Updated ${#updated[@]} plugin$( (( ${#updated[@]} == 1 )) || echo s): ${updated[*]}"
 fi
+(( ${#stale[@]} == 0 )) || msg+=". Update list changed. Check again: ${stale[*]}"
 [[ -z $msg ]] || timeout -k 5 15 omarchy-notification-send "Plugin updates" "$msg" >/dev/null 2>&1
 (( ${#failed[@]} == 0 ))

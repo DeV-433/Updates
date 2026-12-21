@@ -7,6 +7,7 @@ trap 'rm -r -- "$tmp"' EXIT
 cp manifest.json *.qml "$tmp/"
 cp -r i18n "$tmp/"
 sed -i -e 's/path: root\.\(plugin\|system\)StatePath/path: ""/' \
+  -e 's/Quickshell.execDetached(\(.*update-plugins.*\))$/root.captured = \1/' \
   -e 's/notifyProc.running = true/root.captured = args/' \
   -e '/property int notifyId/a\  property var captured: []' "$tmp/Panel.qml"
 mkdir "$tmp/backend"
@@ -20,6 +21,18 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     var p = root.panel
     p.parsePlugins("checked\t9999999999999\nplugin\t../bad\tBad\t1\t2\t1\tpending")
     if (p.pluginCheckedMs || p.pluginTotal) throw Error("Invalid cache accepted")
+    var row = "plugin\tdemo\tDemo\t1\t2\t1\tpending"
+    p.parsePlugins(row + "\n" + row + "\tabcdef")
+    if (p.pluginTotal || !p.pluginCheckFailed) throw Error("Unpinned update accepted")
+    var one = "a".repeat(40), two = "b".repeat(64)
+    var rows = row + "\t" + one + "\nplugin\tother\tOther\t1\t2\t1\tfailed\t" + two
+    p.parsePlugins(rows)
+    p.updatePlugins([p.pluginUpdates[0]])
+    if (p.captured.slice(1).join() !== "demo@" + one) throw Error("Single pin lost")
+    p.parsePlugins(rows)
+    p.updateAllPlugins()
+    if (p.captured.slice(1).join() !== "demo@" + one + ",other@" + two) throw Error("Batch pins lost")
+    p.captured = []
     p.parsePlugins("x".repeat(524289))
     if (!p.pluginCheckFailed || p.pluginTotal) throw Error("Oversized cache accepted")
     p.pluginCheckFailed = false

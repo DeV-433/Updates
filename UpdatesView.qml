@@ -1318,7 +1318,7 @@ Column {
             tooltipText: pluginRow.st === "failed" ? strings.t("ui.retry.install")
               : pluginRow.modelData.commits > 0 ? strings.tn("plugins.commits", pluginRow.modelData.commits).arg(Commons.I18n.formatNumber(pluginRow.modelData.commits))
               : strings.t("ui.install.update")
-            onClicked: if (view.ctl) view.ctl.updatePlugins([pluginRow.modelData.id])
+            onClicked: if (view.ctl) view.ctl.updatePlugins([pluginRow.modelData])
           }
 
           Text {

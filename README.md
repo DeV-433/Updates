@@ -52,6 +52,9 @@ Notes:
   files, Markdown under `docs/`, and images under `docs/` or `screenshots/`.
   These files arrive with the next plugin update. Code changes still appear
   even when the plugin version stays the same.
+- Each plugin update is tied to the full Git commit ID from the check.
+  If upstream moves before installation, that plugin is skipped. Check again
+  and select the new revision. Other plugins in the batch can still update.
 - Updates skips plugins with local commits or tracked edits so you can update
   them by hand. The eye button beside **PLUGINS**
   shows these plugins.

@@ -107,21 +107,21 @@ Panel {
     checkPluginsProc.running = true
   }
 
-  function updatePlugins(ids) {
-    var valid = ids.filter(function(id) { return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) && id.indexOf("..") < 0 })
+  function updatePlugins(rows) {
+    var valid = rows.filter(function(p) { return pluginUpdatable.indexOf(p) >= 0 })
     if (valid.length === 0) return
     // Mark them now so the buttons react before the script's first write lands.
     pluginUpdates = pluginUpdates.map(function(p) {
-      return valid.indexOf(p.id) >= 0 ? Object.assign({}, p, { status: "updating" }) : p
+      return valid.indexOf(p) >= 0 ? Object.assign({}, p, { status: "updating" }) : p
     })
     // Forget the last file contents so the next read replaces these optimistic
     // marks even if the script never touches the file.
     pluginStateRaw = "\u0000"
     // Detached: pulling a plugin reloads every plugin, this one included.
-    Quickshell.execDetached([backendPath("update-plugins")].concat(valid))
+    Quickshell.execDetached([backendPath("update-plugins")].concat(valid.map(function(p) { return p.id + "@" + p.target })))
   }
   function updateAllPlugins() {
-    updatePlugins(pluginUpdatable.map(function(p) { return p.id }))
+    updatePlugins(pluginUpdatable)
   }
 
   // The state file is re-read every second during an install; skip the
@@ -151,13 +151,15 @@ Panel {
       if (f[0] === "checked" && f.length === 2) checkedAt = checkedTime(f[1])
       else if (f[0] === "error" && f.length >= 2)
         errs.push({ id: f[1].slice(0, 100), name: (f[2] || f[1]).slice(0, 80) })
-      else if (f[0] === "plugin" && f.length === 7
+      else if (f[0] === "plugin" && (f.length !== 8 || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(f[7])))
+        pluginCheckFailed = true // Legacy or malformed cache. Require a fresh check.
+      else if (f[0] === "plugin"
                && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(f[1]) && !f[1].includes("..")
                && /^\d+$/.test(f[5])
                && (f[6] === "pending" || f[6] === "updating" || f[6] === "failed"
                    || f[6] === "blocked" || f[6] === "diverged"))
         out.push({ id: f[1].slice(0, 100), name: f[2].slice(0, 80), from: f[3].slice(0, 40),
-                   to: f[4].slice(0, 40), commits: Math.min(Number(f[5]) || 0, 99999), status: f[6] })
+                   to: f[4].slice(0, 40), commits: Math.min(Number(f[5]) || 0, 99999), status: f[6], target: f[7] })
     }
     pluginUpdates = out
     pluginErrors = errs

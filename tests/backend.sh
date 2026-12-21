@@ -33,19 +33,20 @@ git clone -q "$repo" "$plugin"
 echo '{"name":"Demo","version":"2"}' >"$repo/manifest.json"
 commit second
 backend/check-plugins >"$tmp/result"
-grep -Fx $'plugin\texample\tDemo\t1\t2\t1\tpending' "$tmp/result"
+target=$(git -C "$repo" rev-parse HEAD)
+grep -Fx $'plugin\texample\tDemo\t1\t2\t1\tpending\t'"$target" "$tmp/result"
 
 # An edit to an unrelated file would normally allow a fast-forward.
 echo edited >"$plugin/local"
 stub omarchy-notification-send 'exit 0'
-stub omarchy-shell 'exit 0'
+stub omarchy-shell 'touch "$HOME/reloaded"'
 stub omarchy-plugin-validate 'exit 0'
-if backend/update-plugins example; then exit 1; fi
-grep -q $'\tblocked$' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
+if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)"; then exit 1; fi
+grep -q $'\tblocked\t' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
 grep -Fx edited "$plugin/local"
 git -C "$plugin" add local
 backend/check-plugins >"$tmp/result"
-grep -Fx $'plugin\texample\tDemo\t1\t2\t1\tblocked' "$tmp/result"
+grep -Fx $'plugin\texample\tDemo\t1\t2\t1\tblocked\t'"$target" "$tmp/result"
 
 # Start from the current upstream in a clean checkout.
 git -C "$plugin" restore --staged --worktree local
@@ -65,7 +66,7 @@ git -C "$repo" add .
 commit runtime
 backend/check-plugins >"$tmp/result"
 grep -Fx "$(printf 'plugin\texample\tDemo\t%s\t%s\t2\tpending' \
-  "$(git -C "$plugin" rev-parse --short HEAD)" "$(git -C "$repo" rev-parse --short HEAD)")" "$tmp/result"
+  "$(git -C "$plugin" rev-parse --short HEAD)" "$(git -C "$repo" rev-parse --short HEAD)")"$'\t'"$(git -C "$repo" rev-parse HEAD)" "$tmp/result"
 
 # Images outside the dedicated preview and documentation paths can be UI assets.
 git -C "$plugin" merge -q --ff-only FETCH_HEAD
@@ -73,7 +74,7 @@ touch "$repo/assets/icon.png"
 git -C "$repo" add .
 commit icon
 backend/check-plugins >"$tmp/result"
-grep -q $'\t1\tpending$' "$tmp/result"
+grep -q $'\t1\tpending\t' "$tmp/result"
 
 # Current Omarchy builds the ignore list before passing it to yay.
 stub omarchy-update-aur-pkgs 'ignore_pkgs="gcc14,gcc14-libs${skipped_list:+,$skipped_list}"
@@ -96,18 +97,53 @@ ln -s real.json "$repo/manifest.json"
 git -C "$repo" add .
 commit linked
 backend/check-plugins >"$tmp/result"
-if backend/update-plugins example; then exit 1; fi
+if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)"; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
-grep -q $'\tfailed$' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
+grep -q $'\tfailed\t' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
 
-# A later valid update still succeeds.
+# A later valid update still succeeds after a fresh check.
 git -C "$repo" rm -q manifest.json
 git -C "$repo" mv real.json manifest.json
 commit repaired
 backend/check-plugins >"$tmp/result"
-backend/update-plugins example
+selected=$(git -C "$repo" rev-parse HEAD)
+for invalid in example "example@${selected:0:12}" "example@${selected:0:39}xx"; do
+  if backend/update-plugins "$invalid"; then exit 1; fi
+done
+# Same version, new commit between selection and install.
+echo changed >>"$repo/Panel.qml"
+commit moved
+if backend/update-plugins "example@$selected"; then exit 1; fi
+[[ $(git -C "$plugin" rev-parse HEAD) == "$before" && ! -e $tmp/reloaded ]]
+grep -Fq $'\tfailed\t'"$selected" "$tmp/cache/omarchy-updatecheck/plugins.tsv"
+# A queued action must not consume or mark the replacement row.
+backend/check-plugins >"$tmp/result"
+if backend/update-plugins "example@$selected"; then exit 1; fi
+[[ $(git -C "$plugin" rev-parse HEAD) == "$before" && ! -e $tmp/reloaded ]]
+grep -Fq $'\tpending\t'"$(git -C "$repo" rev-parse HEAD)" "$tmp/cache/omarchy-updatecheck/plugins.tsv"
+backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)"
 [[ $(git -C "$plugin" rev-parse HEAD) == "$(git -C "$repo" rev-parse HEAD)" ]]
+[[ -e $tmp/reloaded ]]
 if grep -q '^plugin' "$tmp/cache/omarchy-updatecheck/plugins.tsv"; then exit 1; fi
+
+# A stale plugin cannot redirect or prevent another selected update.
+other=${plugin%/*}/other
+git clone -q "$repo" "$tmp/other-upstream"
+git clone -q "$tmp/other-upstream" "$other"
+echo more >>"$tmp/other-upstream/Panel.qml"
+git -C "$tmp/other-upstream" -c user.name=Test -c user.email=test@example.invalid commit -qam other
+other_target=$(git -C "$tmp/other-upstream" rev-parse HEAD)
+before=$(git -C "$plugin" rev-parse HEAD)
+echo next >>"$repo/Panel.qml"
+commit next
+backend/check-plugins >"$tmp/result"
+selected=$(git -C "$repo" rev-parse HEAD)
+echo newer >>"$repo/Panel.qml"
+commit newer
+rm "$tmp/reloaded"
+if backend/update-plugins "example@$selected" "other@$other_target"; then exit 1; fi
+[[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
+[[ $(git -C "$other" rev-parse HEAD) == "$other_target" && -e $tmp/reloaded ]]
 
 # Oversized, valid JSON must never reach the validator, even on direct install.
 before=$(git -C "$plugin" rev-parse HEAD)
@@ -115,22 +151,23 @@ printf '%65536s' ' ' >>"$repo/manifest.json"
 commit oversized
 backend/check-plugins >"$tmp/result"
 grep -q $'^error\texample\t' "$tmp/result"
-if backend/update-plugins example; then exit 1; fi
+printf 'plugin\texample\tDemo\t1\t2\t1\tpending\t%s\n' "$(git -C "$repo" rev-parse HEAD)" >"$tmp/cache/omarchy-updatecheck/plugins.tsv"
+if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)"; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
 
 # A writer killed mid-update leaves a retryable failure. A live writer owns
 # the run lock and must never be mistaken for a stale operation.
 cache="$tmp/cache/omarchy-updatecheck"
-printf 'checked\t1\nplugin\texample\tDemo\t1\t2\t1\tupdating\n' >"$cache/plugins.tsv"
+printf 'checked\t1\nplugin\texample\tDemo\t1\t2\t1\tupdating\t%s\n' "$target" >"$cache/plugins.tsv"
 exec 7>"$cache/run.lock"
 flock 7
 rc=0
 backend/check-plugins --recover || rc=$?
 [[ $rc == 3 ]]
-grep -q $'\tupdating$' "$cache/plugins.tsv"
+grep -q $'\tupdating\t' "$cache/plugins.tsv"
 exec 7>&-
 [[ $(backend/check-plugins --recover) == recovered ]]
-grep -q $'\tfailed$' "$cache/plugins.tsv"
+grep -q $'\tfailed\t' "$cache/plugins.tsv"
 [[ -z $(backend/check-plugins --recover) ]]
 
 # Reject partial results on either stream, then recover on the next check.
