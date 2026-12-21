@@ -215,6 +215,8 @@ Column {
       Text {
         id: tick
         anchors.centerIn: parent
+        // Hide the previous check's tick immediately when the dot returns.
+        visible: chip.done
         opacity: chip.done ? 1 : 0
         scale: chip.done ? 1 : 0.95
         Behavior on opacity { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
@@ -420,7 +422,8 @@ Column {
     NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Style.duration(180); easing.type: Easing.OutCubic }
   }
   move: Transition {
-    NumberAnimation { property: "y"; duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+    // Follow KeyboardPanel's height animation as the placeholders appear.
+    NumberAnimation { property: "y"; duration: Style.duration(200); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180); easing.type: Easing.OutCubic }
   }
 
@@ -477,9 +480,12 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       bordered: true
       iconText: "󰑐"
-      iconSpinning: view.ctl ? view.ctl.checking : false
-      text: view.phase === "checking" ? strings.t("ui.checking") : strings.t("ui.check")
-      enabled: view.phase !== "checking" && !(view.ctl && view.ctl.pluginChecking)
+      // Keep the label and spinner in place through the press animation.
+      readonly property bool busy: view.phase === "checking" || (!!view.ctl && view.ctl.pluginChecking)
+      iconSpinning: busy && view.live
+      text: strings.t("ui.check")
+      Accessible.name: busy ? strings.t("ui.checking") : text
+      enabled: !busy
       onClicked: if (view.ctl) view.ctl.check()
     }
   }
@@ -640,7 +646,7 @@ Column {
           }
 
           onTargetChanged: scramble()
-          onLiveChanged: if (live) scramble()
+          onLiveChanged: live ? scramble() : scrambleTimer.stop()
 
           Timer {
             id: scrambleTimer
@@ -1078,6 +1084,8 @@ Column {
       anchors.rightMargin: hiddenToggle.visible ? Style.space(4) : Style.space(8)
       anchors.verticalCenter: parent.verticalCenter
       visible: pluginSection.checking || pluginSection.n === 0
+      // Keep the spinner at the outside edge as the fetch count changes.
+      layoutDirection: Qt.RightToLeft
       spacing: Style.space(6)
       Text {
         id: pluginGlyph
@@ -1149,7 +1157,11 @@ Column {
       color: view.pluginTint
       width: view.ctl && view.ctl.pluginFetchTotal > 0
         ? Math.max(height, parent.width * view.ctl.pluginFetchDone / view.ctl.pluginFetchTotal) : height
-      Behavior on width { NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+      // Start each run empty. Only animate forward progress.
+      Behavior on width {
+        enabled: pluginSection.checking && view.ctl.pluginFetchDone > 0
+        NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      }
     }
   }
 
