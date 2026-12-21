@@ -52,11 +52,16 @@ Item {
         || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(data.base)
         || data.base.length !== current.target.length || data.base === data.target
         || typeof data.diff !== "string" || !data.diff.startsWith("diff --git ")) return
+    // Each path needs its own text hunk, even in a mixed patch.
+    if (data.diff.includes("\x00") || /^(index .*|(?:new file|deleted file|old|new) mode) 160000$/m.test(data.diff)) return
     // Make directional overrides and nonprinting ASCII visible in source code.
-    data.diff = data.diff.replace(/[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,
+    data.diff = data.diff.replace(/[\x01-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,
       function(c) { return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4) })
+    var sections = data.diff.slice(11).split("\ndiff --git ")
+    var hunk = /\n@@ -\d+(,\d+)? \+\d+(,\d+)? @@[^\n]*\n(?: [^\n]*\n)*[+-]/
+    if (sections.some(section => !hunk.test(section))) return
     // Split once. Keep source lines as strings and allocate one header per file.
-    files = data.diff.slice(11).split("\ndiff --git ").map(function(section, index) {
+    files = sections.map(function(section, index) {
       var body = section.split("\n")
       body[0] = { index: index, title: body[0], folded: false }
       return body

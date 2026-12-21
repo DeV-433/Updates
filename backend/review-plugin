@@ -2,12 +2,13 @@
 # Read only the objects from the last check. Never display a partial patch.
 set -euo pipefail
 export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 LC_ALL=C
-[[ $# == 2 && $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ && $1 != *..* ]]
+[[ ( $# == 2 || $# == 3 ) && $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ && $1 != *..* ]]
 [[ $2 =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]
 dir="$HOME/.config/omarchy/plugins/$1"
 [[ -d $dir/.git ]]
 repo() { timeout -k 2 10 git -C "$dir" "$@"; }
 base=$(repo rev-parse --verify 'HEAD^{commit}')
+[[ $# == 2 || $3 == "$base" ]]
 [[ $base != "$2" && $(repo rev-parse --verify "$2^{commit}") == "$2" ]]
 repo merge-base --is-ancestor "$base" "$2"
 repo diff --quiet --no-ext-diff --no-textconv "$base" --
@@ -19,4 +20,18 @@ repo -c core.quotePath=true diff --no-color --no-ext-diff --no-textconv \
   --no-renames --default-prefix --ignore-submodules=none --submodule=short \
   --unified=3 "$base" "$2" -- | head -c 262145 >"$patch"
 [[ -s $patch && $(stat -c %s "$patch") -le 262144 ]]
+# Any plugin file can be loaded as code. Require a text hunk for every
+# path, including when another file in the same patch is fully readable.
+# Git can be told to treat binary data as text. Check before jq decodes it.
+iconv -f UTF-8 -t UTF-8 "$patch" >/dev/null
+tr -d '\000' <"$patch" | cmp -s - "$patch"
+awk '
+  /^diff --git / { if (seen && !changed) exit 1; seen = 1; hunk = changed = 0; next }
+  /^(index .*|new file mode|deleted file mode|old mode|new mode) 160000$/ { exit 1 }
+  /^@@ -[0-9]+(,[0-9]+)? \+[0-9]+(,[0-9]+)? @@/ { hunk = 1; next }
+  hunk && /^[+-]/ { changed = 1 }
+  END { if (!seen || !changed) exit 1 }
+' "$patch"
+# The installer supplies the reviewed base and only needs the exit status.
+[[ $# == 2 ]] || exit 0
 jq -Rsce --arg base "$base" --arg target "$2" '{base:$base,target:$target,diff:.}' "$patch"

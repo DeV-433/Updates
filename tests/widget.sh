@@ -15,8 +15,11 @@ printf '%s\n' '#!/bin/bash' "printf 'done\\tarch\\ndone\\taur\\n'" >"$tmp/backen
 printf '%s\n' '#!/bin/bash' "printf 'total\\t0\\nchecked\\t5\\n'" >"$tmp/backend/check-plugins"
 cat >"$tmp/backend/review-plugin" <<'STUB'
 #!/bin/bash
-if [[ $1 == broken ]]; then echo '{"diff":"partial"}'; exit 1; fi
-jq -nc --arg tip "$2" '{base:("c" * ($tip|length)),target:$tip,diff:"diff --git a/Panel.qml b/Panel.qml\n--- a/Panel.qml\n+++ b/Panel.qml\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/second b/second\n+keep\n"}'
+if [[ $1 == broken ]]; then
+  jq -nc --arg tip "$2" '{base:("c" * 40),target:$tip,diff:"diff --git a/readable b/readable\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/run b/run\nBinary files a/run and b/run differ\n"}'
+  exit 0
+fi
+jq -nc --arg tip "$2" '{base:("c" * ($tip|length)),target:$tip,diff:"diff --git a/Panel.qml b/Panel.qml\n--- a/Panel.qml\n+++ b/Panel.qml\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/second b/second\n@@ -0,0 +1 @@\n+keep\n"}'
 STUB
 chmod +x "$tmp/backend/"*
 sed -i '$d' "$tmp/BarWidget.qml"

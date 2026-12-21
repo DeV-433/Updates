@@ -126,6 +126,8 @@ for approval in "${claimed[@]}"; do
   # Validate first, so a bad update never needs rolling back; then merge
   # that exact commit. --ff-only changes nothing if local work conflicts.
   validate_commit "$dir" "$target" || { fail; continue; }
+  # Reject summary-only changes even for a stale UI or a direct invocation.
+  bounded 30 "$(dirname "$0")/review-plugin" "$id" "$target" "$base" >/dev/null || { fail; continue; }
   # Validation can take time. Recheck the reviewed starting point and worktree.
   [[ $(bounded 10 git -C "$dir" rev-parse --verify HEAD) == "$base" ]] ||
     { stale+=("$id"); fail; continue; }

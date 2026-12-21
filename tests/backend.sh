@@ -39,6 +39,7 @@ grep -Fx $'plugin\texample\tDemo\t1\t2\t1\tpending\t'"$target" "$tmp/result"
 
 backend/review-plugin example "$target" | jq -e --arg head "$(base)" --arg tip "$target" \
   '.base == $head and .target == $tip and (.diff | contains("+{\"name\":\"Demo\",\"version\":\"2\"}"))'
+if backend/review-plugin example "$target" "$target"; then exit 1; fi
 if backend/review-plugin example HEAD; then exit 1; fi
 
 # An edit to an unrelated file would normally allow a fast-forward.
@@ -76,7 +77,7 @@ grep -Fx "$(printf 'plugin\texample\tDemo\t%s\t%s\t2\tpending' \
 
 # Images outside the dedicated preview and documentation paths can be UI assets.
 git -C "$plugin" merge -q --ff-only FETCH_HEAD
-touch "$repo/assets/icon.png"
+echo placeholder >"$repo/assets/icon.png"
 git -C "$repo" add .
 commit icon
 backend/check-plugins >"$tmp/result"
@@ -158,6 +159,50 @@ rm "$tmp/reloaded"
 if backend/update-plugins "example@$selected@$reviewed" "other@$other_target@$(git -C "$other" rev-parse HEAD)"; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
 [[ $(git -C "$other" rev-parse HEAD) == "$other_target" && -e $tmp/reloaded ]]
+
+# A normal text hunk must not hide an unreviewable change in another file.
+up="$tmp/other-upstream"
+other_base=$(git -C "$other" rev-parse HEAD)
+commit_other() {
+  git -C "$up" add .
+  git -C "$up" -c user.name=Test -c user.email=test@example.invalid commit -qm "$1"
+  git -C "$other" fetch -q origin HEAD
+  tip=$(git -C "$other" rev-parse FETCH_HEAD)
+}
+deny_review() {
+  if backend/review-plugin other "$tip" >"$tmp/patch"; then echo "Unexpected approval for $1"; exit 1; fi
+  [[ ! -s $tmp/patch ]]
+}
+echo visible >>"$up/Panel.qml"
+printf '#!/bin/sh\necho changed\n' >"$up/worker"
+chmod +x "$up/worker"
+commit_other script
+backend/review-plugin other "$tip" | jq -e '.diff | contains("+echo changed")'
+echo 'worker -diff' >"$other/.git/info/attributes"
+git -C "$other" diff "$other_base" "$tip" | grep 'Binary files'
+deny_review attributes
+rm "$other/.git/info/attributes"
+printf 'ELF\0opaque' >"$up/worker"
+commit_other binary
+deny_review executable
+backend/check-plugins >"$tmp/result"
+rm -f "$tmp/reloaded"
+if backend/update-plugins "other@$tip@$other_base"; then exit 1; fi
+[[ $(git -C "$other" rev-parse HEAD) == "$other_base" && ! -e $tmp/reloaded ]]
+rm "$up/worker"
+chmod +x "$up/local"
+commit_other mode
+deny_review mode
+chmod -x "$up/local"
+printf 'bad\377' >"$up/Panel.qml"
+commit_other encoding
+deny_review encoding
+printf 'bad\0bytes' >"$up/Panel.qml"
+echo 'Panel.qml diff' >"$other/.git/info/attributes"
+commit_other forced
+deny_review forced
+rm "$other/.git/info/attributes"
+echo restored >"$up/Panel.qml"
 
 # Reject a truncated review without emitting any approvable output.
 printf '%300000s' x >>"$tmp/other-upstream/Panel.qml"

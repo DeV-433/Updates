@@ -37,8 +37,9 @@ to `right`).
 6. **Review N plugin updates** walks through each diff. Approve or skip each
    plugin, then choose **Install approved**. Cancel, Escape or closing the flyout
    discards pending approvals. The shell reloads once after successful updates.
-   If the diff exceeds 256 KiB or cannot be loaded, review and update that plugin
-   manually. Git reports binary changes by filename.
+   Every changed file must show a text diff. If Git reports only a summary
+   for any file (including binary assets, permission-only changes or empty files),
+   or if the patch exceeds 256 KiB, review and update that plugin manually.
 
 Notes:
 
