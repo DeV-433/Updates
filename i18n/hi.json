@@ -35,8 +35,8 @@
     "other": "%2 के %1 अपडेट"
   },
   "plugins.commits": {
-    "one": "%1 नए कमिट · अपडेट करें",
-    "other": "%1 नए कमिट · अपडेट करें"
+    "one": "%1 नए कमिट · समीक्षा करें",
+    "other": "%1 नए कमिट · समीक्षा करें"
   },
   "plugins.count": "प्लगइन %1",
   "plugins.fetching": "%2 में से %1 मिल रहे हैं…",
@@ -46,12 +46,12 @@
   },
   "plugins.incomplete": "कुछ प्लगइन जाँचे नहीं जा सके",
   "plugins.install": {
-    "one": "%1 प्लगइन अपडेट इंस्टॉल करें",
-    "other": "%1 प्लगइन अपडेट इंस्टॉल करें"
+    "one": "%1 प्लगइन अपडेट की समीक्षा करें",
+    "other": "%1 प्लगइन अपडेट की समीक्षा करें"
   },
   "plugins.more": {
-    "one": "%1 और प्लगइन अपडेट इंस्टॉल करें",
-    "other": "%1 और प्लगइन अपडेट इंस्टॉल करें"
+    "one": "%1 और प्लगइन अपडेट की समीक्षा करें",
+    "other": "%1 और प्लगइन अपडेट की समीक्षा करें"
   },
   "plugins.progress": "प्लगइन %1/%2",
   "plugins.show": {
@@ -107,7 +107,7 @@
   "ui.fresh.as.it.gets": "बिल्कुल नया",
   "ui.install": "इंस्टॉल करें",
   "ui.install.failed": "इंस्टॉल विफल",
-  "ui.install.update": "अपडेट इंस्टॉल करें",
+  "ui.install.update": "प्लगइन अपडेट की समीक्षा",
   "ui.installing.plugin.updates.progress": "प्लगइन अपडेट इंस्टॉल हो रहे हैं…",
   "ui.installing.progress": "इंस्टॉल हो रहा है…",
   "ui.local.changes.update.manually": "स्थानीय बदलाव · खुद अपडेट करें",
@@ -120,10 +120,20 @@
   "ui.plugins": "प्लगइन",
   "ui.plugins.heading": "प्लगइन",
   "ui.restart.needed.after.installing": "इंस्टॉल के बाद रीस्टार्ट ज़रूरी है",
-  "ui.retry.install": "फिर इंस्टॉल करें",
+  "ui.retry.install": "प्लगइन अपडेट की समीक्षा",
   "ui.show.all": "सभी दिखाएँ",
   "ui.up.to.date": "अपडेट है",
   "ui.updates.heading": "अपडेट",
   "ui.view": "देखें",
-  "ui.zero.updates": "शून्य अपडेट"
+  "ui.zero.updates": "शून्य अपडेट",
+  "review.title": "प्लगइन अपडेट की समीक्षा",
+  "review.approved": "स्वीकृत अपडेट",
+  "review.warning": "प्लगइन आपके अधिकारों से चलते हैं। केवल भरोसेमंद कोड को स्वीकृति दें।",
+  "review.loading": "बदलाव लोड हो रहे हैं…",
+  "review.error": "सभी बदलाव नहीं दिखाए जा सके। फिर से जाँचें या खुद समीक्षा करके अपडेट करें।",
+  "review.cancel": "रद्द करें",
+  "review.skip": "छोड़ें",
+  "review.install": "स्वीकृत अपडेट इंस्टॉल करें",
+  "review.approve": "स्वीकार करें",
+  "review.accept": "स्वीकार और इंस्टॉल करें"
 }

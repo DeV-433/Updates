@@ -1312,13 +1312,13 @@ Column {
             // Not while plugins are being checked: the check would overwrite
             // the install's progress when it finishes.
             enabled: !pluginRow.stuck && !pluginSection.checking
-            iconText: pluginRow.st === "failed" ? "󰑐" : pluginRow.stuck ? "󰀪" : "󰇚"
+            iconText: pluginRow.st === "failed" ? "󰑐" : pluginRow.stuck ? "󰀪" : "󰈈"
             foreground: pluginRow.st === "pending" ? view.fg : pluginRow.tint
             hoverColor: pluginRow.tint
             tooltipText: pluginRow.st === "failed" ? strings.t("ui.retry.install")
               : pluginRow.modelData.commits > 0 ? strings.tn("plugins.commits", pluginRow.modelData.commits).arg(Commons.I18n.formatNumber(pluginRow.modelData.commits))
               : strings.t("ui.install.update")
-            onClicked: if (view.ctl) view.ctl.updatePlugins([pluginRow.modelData])
+            onClicked: if (view.ctl) view.ctl.reviewPlugins([pluginRow.modelData])
           }
 
           Text {
@@ -1356,12 +1356,12 @@ Column {
     // Spins only when everything left is installing; otherwise it offers the rest.
     readonly property bool allBusy: !!view.ctl && view.ctl.pluginBusy && view.ctl.pluginUpdatable.length === 0
     readonly property int remaining: view.ctl ? view.ctl.pluginUpdatable.length : 0
-    iconText: allBusy ? "󰓦" : "󰇚"
+    iconText: allBusy ? "󰓦" : "󰈈"
     iconSpinning: allBusy
     text: !view.ctl ? ""
       : allBusy ? strings.t("ui.installing.plugin.updates.progress")
       : view.ctl.pluginBusy ? strings.tn("plugins.more", remaining).arg(Commons.I18n.formatNumber(remaining))
       : strings.tn("plugins.install", remaining).arg(Commons.I18n.formatNumber(remaining))
-    onClicked: if (view.ctl) view.ctl.updateAllPlugins()
+    onClicked: if (view.ctl) view.ctl.reviewPlugins(view.ctl.pluginUpdatable)
   }
 }

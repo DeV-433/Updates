@@ -34,14 +34,20 @@ echo '{"name":"Demo","version":"2"}' >"$repo/manifest.json"
 commit second
 backend/check-plugins >"$tmp/result"
 target=$(git -C "$repo" rev-parse HEAD)
+base() { git -C "$plugin" rev-parse HEAD; }
 grep -Fx $'plugin\texample\tDemo\t1\t2\t1\tpending\t'"$target" "$tmp/result"
+
+backend/review-plugin example "$target" | jq -e --arg head "$(base)" --arg tip "$target" \
+  '.base == $head and .target == $tip and (.diff | contains("+{\"name\":\"Demo\",\"version\":\"2\"}"))'
+if backend/review-plugin example HEAD; then exit 1; fi
 
 # An edit to an unrelated file would normally allow a fast-forward.
 echo edited >"$plugin/local"
+if backend/review-plugin example "$target"; then exit 1; fi
 stub omarchy-notification-send 'exit 0'
 stub omarchy-shell 'touch "$HOME/reloaded"'
 stub omarchy-plugin-validate 'exit 0'
-if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)"; then exit 1; fi
+if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)@$(base)"; then exit 1; fi
 grep -q $'\tblocked\t' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
 grep -Fx edited "$plugin/local"
 git -C "$plugin" add local
@@ -97,7 +103,7 @@ ln -s real.json "$repo/manifest.json"
 git -C "$repo" add .
 commit linked
 backend/check-plugins >"$tmp/result"
-if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)"; then exit 1; fi
+if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)@$(base)"; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
 grep -q $'\tfailed\t' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
 
@@ -107,21 +113,27 @@ git -C "$repo" mv real.json manifest.json
 commit repaired
 backend/check-plugins >"$tmp/result"
 selected=$(git -C "$repo" rev-parse HEAD)
-for invalid in example "example@${selected:0:12}" "example@${selected:0:39}xx"; do
+reviewed=$(backend/review-plugin example "$selected" | jq -er .base)
+[[ $reviewed == "$(base)" ]]
+for invalid in example "example@$selected" "example@$selected@bad" "example@${selected:0:12}" "example@${selected:0:39}xx"; do
   if backend/update-plugins "$invalid"; then exit 1; fi
 done
 # Same version, new commit between selection and install.
 echo changed >>"$repo/Panel.qml"
 commit moved
-if backend/update-plugins "example@$selected"; then exit 1; fi
+if backend/update-plugins "example@$selected@$reviewed"; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" && ! -e $tmp/reloaded ]]
 grep -Fq $'\tfailed\t'"$selected" "$tmp/cache/omarchy-updatecheck/plugins.tsv"
 # A queued action must not consume or mark the replacement row.
 backend/check-plugins >"$tmp/result"
-if backend/update-plugins "example@$selected"; then exit 1; fi
+if backend/update-plugins "example@$selected@$reviewed"; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" && ! -e $tmp/reloaded ]]
 grep -Fq $'\tpending\t'"$(git -C "$repo" rev-parse HEAD)" "$tmp/cache/omarchy-updatecheck/plugins.tsv"
-backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)"
+# The target is still correct, but approval for a different base is invalid.
+current=$(git -C "$repo" rev-parse HEAD)
+if backend/update-plugins "example@$current@$selected"; then exit 1; fi
+[[ $(base) == "$before" && ! -e $tmp/reloaded ]]
+backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)@$(base)"
 [[ $(git -C "$plugin" rev-parse HEAD) == "$(git -C "$repo" rev-parse HEAD)" ]]
 [[ -e $tmp/reloaded ]]
 if grep -q '^plugin' "$tmp/cache/omarchy-updatecheck/plugins.tsv"; then exit 1; fi
@@ -138,12 +150,21 @@ echo next >>"$repo/Panel.qml"
 commit next
 backend/check-plugins >"$tmp/result"
 selected=$(git -C "$repo" rev-parse HEAD)
+reviewed=$(backend/review-plugin example "$selected" | jq -er .base)
+[[ $reviewed == "$(base)" ]]
 echo newer >>"$repo/Panel.qml"
 commit newer
 rm "$tmp/reloaded"
-if backend/update-plugins "example@$selected" "other@$other_target"; then exit 1; fi
+if backend/update-plugins "example@$selected@$reviewed" "other@$other_target@$(git -C "$other" rev-parse HEAD)"; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
 [[ $(git -C "$other" rev-parse HEAD) == "$other_target" && -e $tmp/reloaded ]]
+
+# Reject a truncated review without emitting any approvable output.
+printf '%300000s' x >>"$tmp/other-upstream/Panel.qml"
+git -C "$tmp/other-upstream" -c user.name=Test -c user.email=test@example.invalid commit -qam large
+git -C "$other" fetch -q origin HEAD
+if backend/review-plugin other "$(git -C "$other" rev-parse FETCH_HEAD)" >"$tmp/patch"; then exit 1; fi
+[[ ! -s $tmp/patch ]]
 
 # Oversized, valid JSON must never reach the validator, even on direct install.
 before=$(git -C "$plugin" rev-parse HEAD)
@@ -152,7 +173,7 @@ commit oversized
 backend/check-plugins >"$tmp/result"
 grep -q $'^error\texample\t' "$tmp/result"
 printf 'plugin\texample\tDemo\t1\t2\t1\tpending\t%s\n' "$(git -C "$repo" rev-parse HEAD)" >"$tmp/cache/omarchy-updatecheck/plugins.tsv"
-if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)"; then exit 1; fi
+if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)@$(base)"; then exit 1; fi
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
 
 # A writer killed mid-update leaves a retryable failure. A live writer owns

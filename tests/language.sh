@@ -36,7 +36,9 @@ ShellRoot {
       const code = locales[step]
       if (catalog.language !== code || label.x !== (code === "ar" ? 100 : 0)) return
       if (test.caption !== (code === "en" ? catalog.englishStrings : catalog.languageStrings)["ui.check"]) return
-      Commons.Style.reduceMotion = true
+      if (catalog.t("review.accept") !== (code === "en" ? catalog.englishStrings : catalog.languageStrings)["review.accept"]) return
+      if ("reduceMotionOverride" in Commons.Style) Commons.Style.reduceMotionOverride = true
+      else Commons.Style.reduceMotion = true
       if (Commons.Style.duration(180) !== 0) throw Error("Motion still enabled")
       if (++step === locales.length) { console.log("LOCALES_OK"); Qt.quit() }
       else language.setText(locales[step])

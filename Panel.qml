@@ -38,9 +38,8 @@ Panel {
   readonly property int pluginTotal: pluginUpdates.length
   function isLocal(p) { return p.status === "diverged" || p.status === "blocked" }
   readonly property int pluginLocalCount: pluginUpdates.filter(isLocal).length
-  readonly property var pluginUpdatable: pluginUpdates.filter(function(p) {
-    return p.status === "pending" || p.status === "failed"
-  })
+  function canUpdate(p) { return p.status === "pending" || p.status === "failed" }
+  readonly property var pluginUpdatable: pluginUpdates.filter(canUpdate)
   readonly property bool pluginBusy: {
     for (var i = 0; i < pluginUpdates.length; i++) if (pluginUpdates[i].status === "updating") return true
     return false
@@ -107,21 +106,31 @@ Panel {
     checkPluginsProc.running = true
   }
 
-  function updatePlugins(rows) {
-    var valid = rows.filter(function(p) { return pluginUpdatable.indexOf(p) >= 0 })
-    if (valid.length === 0) return
-    // Mark them now so the buttons react before the script's first write lands.
-    pluginUpdates = pluginUpdates.map(function(p) {
-      return valid.indexOf(p) >= 0 ? Object.assign({}, p, { status: "updating" }) : p
+  // The loader owns each review session. Closing it discards every approval.
+  property var reviewRows: []
+  readonly property bool reviewing: reviewRows.length > 0
+  function reviewPlugins(rows) {
+    if (reviewing || pluginChecking) return
+    reviewRows = rows === pluginUpdatable ? rows : rows.filter(p => pluginUpdatable.includes(p))
+  }
+  function installApproved(approvals) {
+    reviewRows = []
+    // Match the exact approvals in one pass, even for large batches.
+    var approved = Object.create(null), args = []
+    for (var a of approvals) approved[a.id + "@" + a.target] = a.base
+    var marked = pluginUpdates.map(function(p) {
+      var key = p.id + "@" + p.target
+      if (!approved[key] || !canUpdate(p)) return p
+      args.push(key + "@" + approved[key])
+      return Object.assign({}, p, { status: "updating" })
     })
+    if (!args.length) return
+    pluginUpdates = marked
     // Forget the last file contents so the next read replaces these optimistic
     // marks even if the script never touches the file.
     pluginStateRaw = "\u0000"
     // Detached: pulling a plugin reloads every plugin, this one included.
-    Quickshell.execDetached([backendPath("update-plugins")].concat(valid.map(function(p) { return p.id + "@" + p.target })))
-  }
-  function updateAllPlugins() {
-    updatePlugins(pluginUpdatable)
+    Quickshell.execDetached([backendPath("update-plugins")].concat(args))
   }
 
   // The state file is re-read every second during an install; skip the
@@ -469,7 +478,10 @@ Panel {
     }
     palette = out
   }
-  onOpenedChanged: if (opened) themeFile.reload()
+  onOpenedChanged: {
+    if (opened) themeFile.reload()
+    else reviewRows = []
+  }
 
   FileView {
     id: themeFile
@@ -658,18 +670,33 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
-      implicitHeight: content.implicitHeight
-      onCloseRequested: root.close()
+      implicitHeight: root.reviewing ? review.implicitHeight : content.implicitHeight
+      onCloseRequested: { if (root.reviewing) root.reviewRows = []; else root.close() }
+      onMoveRequested: function(dx, dy) { if (review.item && dy) review.item.scroll(dy) }
       onTabRequested: function(direction) { root.switchPanel(direction) }
       // r: check · 1/2/3: filter by Omarchy/Arch/AUR · 0: show all
       onTextKey: function(t, modifiers) {
+        if (root.reviewing) return
         if (modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
         if (t === "r" || t === "R") { if (!root.checking && !root.pluginChecking) root.check() }
         else content.filterKey(t)
       }
 
+      Loader {
+        id: review
+        width: parent.width
+        active: root.reviewing
+        height: Math.min(implicitHeight, keyCatcher.height)
+        sourceComponent: PluginReview {
+          ctl: root
+          onCancelled: root.reviewRows = []
+          onAccepted: approvals => root.installApproved(approvals)
+        }
+      }
+
       UpdatesView {
         id: content
+        visible: !root.reviewing
         width: parent.width
         ctl: root
       }

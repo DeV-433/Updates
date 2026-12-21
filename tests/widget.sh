@@ -13,6 +13,11 @@ sed -i -e 's/path: root\.\(plugin\|system\)StatePath/path: ""/' \
 mkdir "$tmp/backend"
 printf '%s\n' '#!/bin/bash' "printf 'done\\tarch\\ndone\\taur\\n'" >"$tmp/backend/check-updates"
 printf '%s\n' '#!/bin/bash' "printf 'total\\t0\\nchecked\\t5\\n'" >"$tmp/backend/check-plugins"
+cat >"$tmp/backend/review-plugin" <<'STUB'
+#!/bin/bash
+if [[ $1 == broken ]]; then echo '{"diff":"partial"}'; exit 1; fi
+jq -nc --arg tip "$2" '{base:("c" * ($tip|length)),target:$tip,diff:"diff --git a/Panel.qml b/Panel.qml\n--- a/Panel.qml\n+++ b/Panel.qml\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/second b/second\n+keep\n"}'
+STUB
 chmod +x "$tmp/backend/"*
 sed -i '$d' "$tmp/BarWidget.qml"
 cat >>"$tmp/BarWidget.qml" <<'QML'
@@ -24,15 +29,6 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     var row = "plugin\tdemo\tDemo\t1\t2\t1\tpending"
     p.parsePlugins(row + "\n" + row + "\tabcdef")
     if (p.pluginTotal || !p.pluginCheckFailed) throw Error("Unpinned update accepted")
-    var one = "a".repeat(40), two = "b".repeat(64)
-    var rows = row + "\t" + one + "\nplugin\tother\tOther\t1\t2\t1\tfailed\t" + two
-    p.parsePlugins(rows)
-    p.updatePlugins([p.pluginUpdates[0]])
-    if (p.captured.slice(1).join() !== "demo@" + one) throw Error("Single pin lost")
-    p.parsePlugins(rows)
-    p.updateAllPlugins()
-    if (p.captured.slice(1).join() !== "demo@" + one + ",other@" + two) throw Error("Batch pins lost")
-    p.captured = []
     p.parsePlugins("x".repeat(524289))
     if (!p.pluginCheckFailed || p.pluginTotal) throw Error("Oversized cache accepted")
     p.pluginCheckFailed = false
@@ -81,6 +77,66 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
       var p = root.panel
       if (root.checking || p.incomplete || p.errorMessage || !p.captured.length)
         throw Error("Clean retry did not complete")
+      p.captured = []
+      p.parsePlugins("plugin\tdemo\tDemo\t1\t2\t1\tpending\t" + "a".repeat(40)
+        + "\nplugin\tother\tOther\t1\t2\t1\tfailed\t" + "b".repeat(64))
+      p.reviewPlugins(p.pluginUpdatable)
+      checkReview.start()
+    }
+  }
+  Loader {
+    id: preview
+    active: !!root.panel && root.panel.reviewing
+    width: 440
+    height: 500
+    sourceComponent: PluginReview {
+      ctl: root.panel
+      onAccepted: approvals => root.panel.installApproved(approvals)
+      onCancelled: root.panel.reviewRows = []
+    }
+  }
+  Timer {
+    id: checkReview
+    interval: 80
+    repeat: true
+    property int step: 0
+    property int ticks: 0
+    onTriggered: {
+      if (++ticks > 9) throw Error("Review timed out")
+      var r = preview.item, p = root.panel
+      if (!r || r.loading) return
+      if (step === 0) {
+        var count = r.lines.length
+        r.toggleFile(r.lines[0])
+        if (!r.lines[0].folded || r.lines.length >= count || !r.lines.includes("+keep")) throw Error("Collapse failed")
+        r.toggleFile(r.lines[0])
+        if (r.lines.length !== count) throw Error("Expand failed")
+      }
+      if (step === 5) {
+        r.decide(true)
+        if (r.result || p.captured.length || !p.reviewing) throw Error("Failed preview accepted")
+        r.cancelled()
+        stop()
+        return
+      }
+      if (p.captured.length || !r.result || (!r.summary && r.lines.length < 2)) throw Error("Missing diff or early install")
+      if (step === 0) r.cancelled()
+      else if (step === 1) r.decide(true)
+      else if (step === 2) r.decide(false)
+      else if (step === 3) {
+        if (!r.summary || r.approvals.length !== 1 || r.lines.length !== 1) throw Error("Missing batch summary")
+        r.accepted(r.approvals)
+        if (p.captured.slice(1).join() !== "demo@" + "a".repeat(40) + "@" + "c".repeat(40)) throw Error("Batch approval lost")
+        p.captured = []
+      } else {
+        r.decide(true)
+        if (p.captured.slice(1).join() !== "other@" + "b".repeat(64) + "@" + "c".repeat(64)) throw Error("Single approval lost")
+        p.captured = []
+        p.parsePlugins("plugin\tbroken\tBroken\t1\t2\t1\tpending\t" + "a".repeat(40))
+        p.reviewPlugins(p.pluginUpdatable)
+      }
+      if (step === 0 || step === 3) p.reviewPlugins(p.pluginUpdatable)
+      step++
     }
   }
 }

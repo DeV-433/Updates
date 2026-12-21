@@ -31,10 +31,14 @@ to `right`).
    terminal.
 5. Below that, the **Plugins** section lists every plugin installed with
    `omarchy plugin add` that is behind its upstream, with `old → new` version
-   (or commit) and how many commits it is behind (`+N`). Update one with its row
-   button, or all of them with **Install N plugin updates**. The plugin validates
-   each fetched commit before fast-forwarding. The shell reloads once after
-   successful updates and reports the result.
+   (or commit) and how many commits it is behind (`+N`).
+   Open a row to review its Git diff. Click a file heading to collapse or expand it.
+   **Approve & install** applies the displayed revision.
+6. **Review N plugin updates** walks through each diff. Approve or skip each
+   plugin, then choose **Install approved**. Cancel, Escape or closing the flyout
+   discards pending approvals. The shell reloads once after successful updates.
+   If the diff exceeds 256 KiB or cannot be loaded, review and update that plugin
+   manually. Git reports binary changes by filename.
 
 Notes:
 
@@ -53,7 +57,7 @@ Notes:
   These files arrive with the next plugin update. Code changes still appear
   even when the plugin version stays the same.
 - Each plugin update is tied to the full Git commit ID from the check.
-  If upstream moves before installation, that plugin is skipped. Check again
+  If upstream or the installed commit changes after review, that plugin is skipped. Check again
   and select the new revision. Other plugins in the batch can still update.
 - Updates skips plugins with local commits or tracked edits so you can update
   them by hand. The eye button beside **PLUGINS**

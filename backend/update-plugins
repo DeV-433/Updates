@@ -1,5 +1,5 @@
 #!/bin/bash
-# update-plugins <id@full-commit>...
+# update-plugins <id@target@reviewed-base>...
 # Updates the given git-managed plugins the way `omarchy plugin update --yes`
 # does, but validates the fetched commit before fast-forwarding (so nothing
 # ever needs rolling back and local changes are never discarded), records progress
@@ -8,7 +8,7 @@
 # which would kill a process the flyout owned.
 set -u
 source "$(dirname "$0")/manifest.sh" || exit 1
-export GIT_TERMINAL_PROMPT=0
+export GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
 PLUGINS_DIR="$HOME/.config/omarchy/plugins"
@@ -88,7 +88,7 @@ validate_commit() {
 # Reject the whole command before doing any work if a pin is missing.
 (( $# )) || exit 1
 for key in "$@"; do
-  [[ $key =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[0-9a-f]{40}([0-9a-f]{24})?$ && $key != *..* ]] || exit 1
+  [[ $key =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[0-9a-f]{40}([0-9a-f]{24})?@[0-9a-f]{40}([0-9a-f]{24})?$ && $key != *..* ]] || exit 1
 done
 
 exec 8>"$STATE_DIR/run.lock"
@@ -98,16 +98,18 @@ flock -w $((DEADLINE - SECONDS)) 8 || exit 1
 # queued button disabled, including across a shell reload.
 claimed=() updated=() failed=() stale=()
 for key in "$@"; do
-  if set_status updating "$key"; then
+  if set_status updating "${key%@*}"; then
     claimed+=("$key")
   else
-    failed+=("${key%@*}")
-    stale+=("${key%@*}")
+    failed+=("${key%%@*}")
+    stale+=("${key%%@*}")
   fi
 done
 
 fail() { set_status "${1:-failed}" "$key"; failed+=("$id"); }
-for key in "${claimed[@]}"; do
+for approval in "${claimed[@]}"; do
+  key=${approval%@*}
+  base=${approval##*@}
   id=${key%@*}
   target=${key#*@}
   dir="$PLUGINS_DIR/$id"
@@ -117,13 +119,17 @@ for key in "${claimed[@]}"; do
   # Never substitute a newer tip, even if its manifest version is identical.
   [[ $fetched == "$target" ]] || { stale+=("$id"); fail; continue; }
   head=$(bounded 10 git -C "$dir" rev-parse --verify HEAD) || { fail; continue; }
-  [[ $head != "$target" ]] || { set_status "" "$key"; continue; }
+  [[ $head == "$base" && $base != "$target" ]] || { stale+=("$id"); fail; continue; }
   bounded 10 git -C "$dir" merge-base --is-ancestor "$head" "$target" || { fail diverged; continue; }
   # The checkout may have changed since the last check.
   bounded 10 git -C "$dir" diff --quiet HEAD -- || { fail blocked; continue; }
   # Validate first, so a bad update never needs rolling back; then merge
   # that exact commit. --ff-only changes nothing if local work conflicts.
   validate_commit "$dir" "$target" || { fail; continue; }
+  # Validation can take time. Recheck the reviewed starting point and worktree.
+  [[ $(bounded 10 git -C "$dir" rev-parse --verify HEAD) == "$base" ]] ||
+    { stale+=("$id"); fail; continue; }
+  bounded 10 git -C "$dir" diff --quiet "$base" -- || { fail blocked; continue; }
   bounded 120 git -C "$dir" merge --ff-only "$target" >/dev/null 2>&1 || { fail blocked; continue; }
   set_status "" "$key"
   updated+=("$id")

@@ -35,8 +35,8 @@
     "other": "%1 %2 updates"
   },
   "plugins.commits": {
-    "one": "Install update · %1 new commit",
-    "other": "Install update · %1 new commits"
+    "one": "Review update · %1 new commit",
+    "other": "Review update · %1 new commits"
   },
   "plugins.count": "Plugins %1",
   "plugins.fetching": "Fetching %1 of %2…",
@@ -46,12 +46,12 @@
   },
   "plugins.incomplete": "Some plugins couldn't be checked",
   "plugins.install": {
-    "one": "Install %1 plugin update",
-    "other": "Install %1 plugin updates"
+    "one": "Review %1 plugin update",
+    "other": "Review %1 plugin updates"
   },
   "plugins.more": {
-    "one": "Install %1 more plugin update",
-    "other": "Install %1 more plugin updates"
+    "one": "Review %1 more plugin update",
+    "other": "Review %1 more plugin updates"
   },
   "plugins.progress": "Plugins %1/%2",
   "plugins.show": {
@@ -107,7 +107,7 @@
   "ui.fresh.as.it.gets": "Fresh as it gets",
   "ui.install": "Install",
   "ui.install.failed": "Install failed",
-  "ui.install.update": "Install update",
+  "ui.install.update": "Review plugin update",
   "ui.installing.plugin.updates.progress": "Installing plugin updates…",
   "ui.installing.progress": "Installing…",
   "ui.local.changes.update.manually": "Local changes · update manually",
@@ -120,10 +120,20 @@
   "ui.plugins": "Plugins",
   "ui.plugins.heading": "PLUGINS",
   "ui.restart.needed.after.installing": "Restart needed after installing",
-  "ui.retry.install": "Retry install",
+  "ui.retry.install": "Review plugin update",
   "ui.show.all": "Show all",
   "ui.up.to.date": "Up to date",
   "ui.updates.heading": "UPDATES",
   "ui.view": "View",
-  "ui.zero.updates": "Zero updates"
+  "ui.zero.updates": "Zero updates",
+  "review.title": "Review plugin update",
+  "review.approved": "Approved updates",
+  "review.warning": "Plugins run with your user permissions. Only approve code you trust.",
+  "review.loading": "Loading changes…",
+  "review.error": "Cannot show the full diff. Check again or review and update manually.",
+  "review.cancel": "Cancel",
+  "review.skip": "Skip",
+  "review.install": "Install approved",
+  "review.approve": "Approve",
+  "review.accept": "Approve & install"
 }
