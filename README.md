@@ -1,7 +1,13 @@
 # Updates
 
-An Omarchy bar plugin that checks **Arch**, **Omarchy** and **AUR** updates, plus
-updates for your git-installed **shell plugins**, from a single flyout.
+Check Arch, Omarchy, AUR, and shell plugin updates from one Omarchy bar flyout.
+Launch the system updater or review each plugin’s Git diff before installing.
+
+<p align="center">
+  <img src="preview.gif" width="480" alt="Updates checks four sources, lists pending packages, and shows a sample Clock plugin diff for approval.">
+</p>
+
+[View a still screenshot](preview.png) · [Omarchy Plugin Marketplace](https://omarchyplugins.com/plugin.html?id=io.github.devanshu.updatecheck)
 
 ## Install
 
@@ -12,43 +18,47 @@ omarchy plugin add https://github.com/DeV-433/Updates
 When asked, choose to enable it and pick where it goes on the bar (it defaults
 to `right`).
 
-## Usage
+## Check for updates
 
-1. Click the layers icon on the bar to open the flyout, or right-click it to
-   check without opening and get the result as a notification
-   ("N updates available"). Its three layers are Arch (bottom), Omarchy (middle)
-   and AUR (top), and each turns solid when that source has updates. A dot in
-   the corner means plugin updates are waiting (it pulses while they install).
-   While checking, the layers still being checked pulse from the bottom up.
-   Hover for a per-source count.
-2. Press **Check** (or `R`). Arch, Omarchy, AUR and your plugins are checked together,
-   and each source ticks off as it finishes.
-3. Pending updates are listed by package name, repo and `old → new` version,
-   with the changed part of the new version highlighted. A colored bar shows
-   the split between repos, and the breakdown beside the count filters the
-   list by repo (or press `1` Omarchy, `2` Arch, `3` AUR, `0` all).
-4. Click **Install N system updates** to launch the Omarchy update in a floating
-   terminal.
-5. Below that, the **Plugins** section lists every plugin installed with
-   `omarchy plugin add` that is behind its upstream, with `old → new` version
-   (or commit) and how many commits it is behind (`+N`).
-   Open a row to review its Git diff. Click a file heading to collapse or expand it.
-   **Approve & install** applies the displayed revision.
-6. **Review N plugin updates** walks through each diff. Approve or skip each
-   plugin, then choose **Install approved**. Cancel, Escape or closing the flyout
-   discards pending approvals. The shell reloads once after successful updates.
-   Every changed file must show a text diff. If Git reports only a summary
-   for any file (including binary assets, permission-only changes or empty files),
-   or if the patch exceeds 256 KiB, review and update that plugin manually.
+Click the layers icon and press **Check** or `R`. Right-click the icon to check
+without opening the flyout and get a notification when the check finishes.
 
-Notes:
+The three layers represent Arch (bottom), Omarchy (middle), and AUR (top).
+Each layer pulses during its check and turns solid if updates are available.
+A dot marks pending plugin updates and pulses during installation. Hover over
+the icon for counts by source.
 
-- Nothing is checked in the background; it only runs when you press **Check**,
-  or when you open the flyout after pacman has installed something since the
-  last check (so the list isn't stale after an update). For plugins this runs
-  `git fetch` in each plugin folder. Once you've installed updates, the icon
-  clears by itself: when pacman's log changes, the pending list is compared
-  with the installed packages (local only, no network).
+### System packages
+
+Use the source breakdown or press `1` for Omarchy, `2` for Arch, `3` for AUR,
+or `0` for all packages. Filters only change the list. **Install N system
+updates** runs the full `omarchy-update` command in a floating terminal.
+
+### Shell plugins
+
+Select the eye icon on a plugin row to review its Git diff. Click a file
+heading to collapse or expand it. **Approve & install** applies the displayed
+revision. Plugins run with your user permissions, so only approve code you trust.
+
+For multiple plugins, choose **Review N plugin updates**. Approve or skip each
+one, then select **Install approved**. Cancel, press `Esc`, or close the flyout
+to discard pending approvals. The shell reloads once after successful updates.
+
+- If the installed or upstream commit changes after review, check again and
+  review the new revision. Other approved plugins can still update.
+- Every changed file must show a text diff. If Git reports only a summary
+  for any file, including a binary asset, permission change, or empty file,
+  or if the patch exceeds 256 KiB, review and update that plugin manually.
+- The eye icon beside **PLUGINS** reveals plugins with tracked edits or
+  diverging local commits. Update those by hand.
+
+## How checks work
+
+- There’s no scheduled polling. Opening the flyout also triggers a check if
+  pacman’s log has changed since the last check. A plugin check runs
+  `git fetch` in each Git-managed plugin directory.
+- When pacman’s log changes, Updates compares pending packages with the local
+  package database to clear installed updates without a network request.
 - Each package query accepts up to 1 MiB of output and 64 KiB of diagnostics.
   An oversized response marks that source as failed and can be retried.
 - Incoming plugin manifests are limited to 64 KiB before parsing or installation.
@@ -57,12 +67,6 @@ Notes:
   files, Markdown under `docs/`, and images under `docs/` or `screenshots/`.
   These files arrive with the next plugin update. Code changes still appear
   even when the plugin version stays the same.
-- Each plugin update is tied to the full Git commit ID from the check.
-  If upstream or the installed commit changes after review, that plugin is skipped. Check again
-  and select the new revision. Other plugins in the batch can still update.
-- Updates skips plugins with local commits or tracked edits so you can update
-  them by hand. The eye button beside **PLUGINS**
-  shows these plugins.
 - Results are cached in `~/.cache/omarchy-updatecheck/` (`system.tsv`,
   `plugins.tsv`), so they survive the shell reload a plugin update causes.
 - Failed checks appear in the flyout, bar tooltip and right-click notification.
@@ -78,9 +82,10 @@ Notes:
 `checkupdates` (from `pacman-contrib`), `yay`, `git` and `jq`, all present on a standard
 Omarchy install.
 
-## Translations
+## Translations and tests
 
-The interface includes English, Hindi and Arabic. Run `node tests/catalog.cjs`
+The interface includes English, Hindi and Arabic. Run `bash tests/backend.sh`
+for offline regression tests, `node tests/catalog.cjs`
 to check the translations and animation settings, and `bash tests/widget.sh`
 on Omarchy to exercise the widget in an isolated preview. Run
 `bash tests/language.sh` to verify live language switching and RTL mirroring.
@@ -91,4 +96,4 @@ entries fall back to English.
 
 ## License
 
-MIT
+[MIT](LICENSE)
