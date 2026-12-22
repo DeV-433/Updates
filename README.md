@@ -4,10 +4,10 @@ Check Arch, Omarchy, AUR, and shell plugin updates from one Omarchy bar flyout.
 Launch the system updater or review each plugin’s Git diff before installing.
 
 <p align="center">
-  <img src="preview.gif" width="480" alt="Updates checks four sources, lists pending packages, and shows a sample Clock plugin diff for approval.">
+  <img src="preview.png" width="480" alt="Updates flyout showing four pending system updates and one Clock plugin update ready for review.">
 </p>
 
-[View a still screenshot](preview.png) · [Omarchy Plugin Marketplace](https://omarchyplugins.com/plugin.html?id=io.github.devanshu.updatecheck)
+[Watch the animated preview](preview.gif) · [Omarchy Plugin Marketplace](https://omarchyplugins.com/plugin.html?id=io.github.devanshu.updatecheck)
 
 ## Install
 
