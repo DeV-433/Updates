@@ -37,13 +37,21 @@ Panel {
   property real pluginCheckedMs: 0
   readonly property int pluginTotal: pluginUpdates.length
   function isLocal(p) { return p.status === "diverged" || p.status === "blocked" }
-  readonly property int pluginLocalCount: pluginUpdates.filter(isLocal).length
   function canUpdate(p) { return p.status === "pending" || p.status === "failed" }
-  readonly property var pluginUpdatable: pluginUpdates.filter(canUpdate)
-  readonly property bool pluginBusy: {
-    for (var i = 0; i < pluginUpdates.length; i++) if (pluginUpdates[i].status === "updating") return true
-    return false
+  // Single pass over pluginUpdates instead of three separate loops/filters.
+  readonly property var pluginStats: {
+    var localCount = 0, updatable = [], busy = false
+    for (var i = 0; i < pluginUpdates.length; i++) {
+      var p = pluginUpdates[i]
+      if (isLocal(p)) localCount++
+      else if (canUpdate(p)) updatable.push(p)
+      else if (p.status === "updating") busy = true
+    }
+    return { localCount: localCount, updatable: updatable, busy: busy }
   }
+  readonly property int pluginLocalCount: pluginStats.localCount
+  readonly property var pluginUpdatable: pluginStats.updatable
+  readonly property bool pluginBusy: pluginStats.busy
   readonly property string stateDir:
     (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-updatecheck"
   readonly property string pluginStatePath: stateDir + "/plugins.tsv"
@@ -64,26 +72,21 @@ Panel {
   property int pluginFetchDone: 0
   property int sysScanned: 0
   property int pluginScanned: 0
-  function freshLines(t, scanned) {
-    if (t.length < scanned) scanned = 0
-    var nl = t.lastIndexOf("\n")
-    if (nl < scanned) return { lines: [], scanned: scanned }
-    var out = t.slice(scanned, nl + 1).split("\n")
-    return { lines: out, scanned: nl + 1 }
-  }
+  // Scan only complete lines appended since the last chunk without allocating
+  // wrapper objects or splitting the whole buffer.
   function scanSystemProgress(t) {
-    var r = freshLines(t, sysScanned)
-    sysScanned = r.scanned
-    for (var i = 0; i < r.lines.length; i++) {
-      if (r.lines[i] === "done\tarch") archDone = true
-      else if (r.lines[i] === "done\taur") aurDone = true
+    var pos = t.length < sysScanned ? 0 : sysScanned
+    for (var nl = t.indexOf("\n", pos); nl >= 0; pos = nl + 1, nl = t.indexOf("\n", pos)) {
+      var line = t.slice(pos, nl)
+      if (line === "done\tarch") archDone = true
+      else if (line === "done\taur") aurDone = true
     }
+    sysScanned = pos
   }
   function scanPluginProgress(t) {
-    var r = freshLines(t, pluginScanned)
-    pluginScanned = r.scanned
-    for (var i = 0; i < r.lines.length; i++) {
-      var line = r.lines[i]
+    var pos = t.length < pluginScanned ? 0 : pluginScanned
+    for (var nl = t.indexOf("\n", pos); nl >= 0; pos = nl + 1, nl = t.indexOf("\n", pos)) {
+      var line = t.slice(pos, nl)
       if (line.indexOf("total\t") === 0) {
         var n = parseInt(line.slice(6), 10)
         pluginFetchTotal = isNaN(n) ? 0 : Math.min(n, 1000)
@@ -92,6 +95,7 @@ Panel {
         pluginFetchDone = Math.min(pluginFetchDone + 1, pluginFetchTotal > 0 ? pluginFetchTotal : 1000)
       }
     }
+    pluginScanned = pos
   }
 
   function checkPlugins() {
@@ -111,7 +115,9 @@ Panel {
   readonly property bool reviewing: reviewRows.length > 0
   function reviewPlugins(rows) {
     if (reviewing || pluginChecking) return
-    reviewRows = rows === pluginUpdatable ? rows : rows.filter(p => pluginUpdatable.includes(p))
+    if (rows === pluginUpdatable) { reviewRows = rows; return }
+    var allowed = new Set(pluginUpdatable)
+    reviewRows = rows.filter(function(p) { return allowed.has(p) })
   }
   function installApproved(approvals) {
     reviewRows = []
@@ -287,11 +293,12 @@ Panel {
     function layer(d, solid) {
       return '<path d="' + d + '" fill="' + (solid ? c : "none") + '"/>'
     }
+    var archOn = count("arch") > 0, omarchyOn = count("omarchy") > 0, aurOn = count("aur") > 0
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3.5 -3.5 31 31" width="96" height="96">'
       + '<g stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-      + layer(count("arch") > 0 ? band(21) : line(21), count("arch") > 0)
-      + layer(count("omarchy") > 0 ? band(15.5) : line(15.5), count("omarchy") > 0)
-      + layer(diamond, count("aur") > 0)
+      + layer(archOn ? band(21) : line(21), archOn)
+      + layer(omarchyOn ? band(15.5) : line(15.5), omarchyOn)
+      + layer(diamond, aurOn)
       + '</g>'
       + (pluginTotal - pluginLocalCount > 0 ? '<circle cx="21.75" cy="2.75" r="2.25" fill="' + c + '"/>' : "")
       + '</svg>'
@@ -333,16 +340,20 @@ Panel {
 
     // Line one names what's waiting (versions live in the flyout; dev
     // builds' are too long for a card). Line two splits mixed results by
-    // source.
-    var names = updates.map(function(u) { return u.name })
-        .concat(shownPlugins.map(function(p) { return p.name }))
-    var shown = names.slice(0, 3).join(", ")
-    if (names.length > 3) shown = strings.tn("notice.more", names.length - 3).arg(Commons.I18n.formatNumber(names.length - 3)).arg(shown)
+    // source. Only take the first three names instead of mapping everything.
+    var names = []
+    for (var i = 0; i < updates.length && names.length < 3; i++) names.push(updates[i].name)
+    for (var j = 0; j < shownPlugins.length && names.length < 3; j++) names.push(shownPlugins[j].name)
+    var shown = names.join(", ")
+    var extra = updates.length + shownPlugins.length - names.length
+    if (extra > 0) shown = strings.tn("notice.more", extra).arg(Commons.I18n.formatNumber(extra)).arg(shown)
     lines.push(shown)
     var parts = []
-    ;["omarchy", "arch", "aur"].forEach(function(s) {
-      if (count(s) > 0) parts.push(sourceLabel(s) + " " + Commons.I18n.formatNumber(count(s)))
-    })
+    var srcs = ["omarchy", "arch", "aur"]
+    for (var k = 0; k < srcs.length; k++) {
+      var n = count(srcs[k])
+      if (n > 0) parts.push(sourceLabel(srcs[k]) + " " + Commons.I18n.formatNumber(n))
+    }
     if (shownPlugins.length > 0) parts.push(strings.t("plugins.count").arg(Commons.I18n.formatNumber(shownPlugins.length)))
     if (parts.length > 1) lines.push(parts.join("  ·  "))
     if (rebootNeeded) lines.push(strings.t("ui.restart.needed.after.installing"))
@@ -384,13 +395,14 @@ Panel {
     checkProc.running = true
   }
 
+  readonly property var sourceRank: ({ omarchy: 0, arch: 1, aur: 2 })
   // Output is untrusted: cap the count and field lengths, and every Text
   // below is PlainText.
   function parse(raw) {
     var out = []
     var lines = String(raw).split("\n")
     var aurBad = false, archBad = false
-    for (var i = 0; i < lines.length && out.length < 2000; i++) {
+    for (var i = 0; i < lines.length; i++) {
       var f = lines[i].split("\t")
       if (f.length >= 2 && f[0] === "error") {
         var why = (f[2] || "").slice(0, 120)
@@ -398,15 +410,17 @@ Panel {
         else if (f[1] === "arch") { archBad = true; archError = why }
         continue
       }
-      if (f.length !== 4 || (f[0] !== "arch" && f[0] !== "omarchy" && f[0] !== "aur")) continue
+      if (out.length >= 2000 || f.length !== 4 || (f[0] !== "arch" && f[0] !== "omarchy" && f[0] !== "aur")) continue
       out.push({ source: f[0], name: f[1].slice(0, 100), from: f[2].slice(0, 60), to: f[3].slice(0, 60) })
     }
     aurFailed = aurBad
     archFailed = archBad
     if (!aurBad) aurError = ""
     if (!archBad) archError = ""
-    var rank = { omarchy: 0, arch: 1, aur: 2 }
-    out.sort(function(a, b) { return rank[a.source] - rank[b.source] || (a.name < b.name ? -1 : 1) })
+    var rank = sourceRank
+    out.sort(function(a, b) {
+      return rank[a.source] - rank[b.source] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    })
     return out
   }
 
@@ -469,9 +483,13 @@ Panel {
     return v ? v : (src === "aur" ? Commons.Color.urgent : Commons.Color.accent)
   }
   function paletteColor(key, fallback) { return palette[key] ? palette[key] : fallback }
+  property string paletteRaw: "\u0000"
   function parsePalette(raw) {
+    raw = String(raw)
+    if (raw === paletteRaw) return
+    paletteRaw = raw
     var out = {}
-    var lines = String(raw).split("\n")
+    var lines = raw.split("\n")
     for (var i = 0; i < lines.length; i++) {
       var m = lines[i].match(/^\s*([a-z_]+)\s*=\s*"(#[0-9a-fA-F]{6})"/)
       if (m) out[m[1]] = m[2]
@@ -567,7 +585,11 @@ Panel {
     onTriggered: {
       if (!root.watchPackages) return
       if (installedQuery.running) restart()
-      else installedQuery.running = true
+      else {
+        installedExit = null
+        installedOutput = null
+        installedQuery.running = true
+      }
     }
   }
   // A cached list can predate a transaction that happened while the shell was down.
@@ -575,24 +597,55 @@ Panel {
     id: cachedLogStat
     command: ["stat", "-c", "%Y", "/var/log/pacman.log"]
     stdout: StdioCollector {
-      onStreamFinished: if (Number(text) * 1000 > root.lastCheckedMs) pruneDelay.restart()
+      onStreamFinished: {
+        var t = Number(String(text).trim()) * 1000
+        if (t > root.lastCheckedMs && root.lastCheckedMs > 0 && !root.checking) pruneDelay.restart()
+      }
     }
+  }
+  property var installedExit: null
+  property var installedOutput: null
+  function finishInstalledQuery() {
+    if (installedExit === null || installedOutput === null) return
+    var code = installedExit
+    var raw = installedOutput
+    installedExit = null
+    installedOutput = null
+    if (code !== 0 || !root.watchPackages || !raw.trim()) return
+    // Record only pending package names so we never allocate a map for the
+    // entire local database, and stop scanning once every pending name is seen.
+    var needed = Object.create(null)
+    var remaining = 0
+    for (var k = 0; k < root.updates.length; k++) {
+      var pkg = root.updates[k].name
+      if (needed[pkg] === undefined) { needed[pkg] = false; remaining++ }
+    }
+    var installed = Object.create(null)
+    for (var pos = 0; pos < raw.length && remaining > 0;) {
+      var nl = raw.indexOf("\n", pos)
+      var end = nl < 0 ? raw.length : nl
+      var sp = raw.indexOf(" ", pos)
+      if (sp > pos && sp < end) {
+        var name = raw.slice(pos, sp)
+        if (needed[name] === false) {
+          installed[name] = raw.slice(sp + 1, end)
+          needed[name] = true
+          remaining--
+        }
+      }
+      if (nl < 0) break
+      pos = nl + 1
+    }
+    var still = root.updates.filter(function(u) { return installed[u.name] === u.from })
+    if (still.length !== root.updates.length) root.updates = still
   }
   Process {
     id: installedQuery
     command: ["pacman", "-Q"]
-    stdout: StdioCollector { id: installedOutput }
-    onExited: function(code) {
-      if (code !== 0 || !root.watchPackages || !installedOutput.text.trim()) return
-      var installed = {}
-      var lines = installedOutput.text.split("\n")
-      for (var i = 0; i < lines.length; i++) {
-        var sp = lines[i].indexOf(" ")
-        if (sp > 0) installed[lines[i].slice(0, sp)] = lines[i].slice(sp + 1)
-      }
-      var still = root.updates.filter(function(u) { return installed[u.name] === u.from })
-      if (still.length !== root.updates.length) root.updates = still
+    stdout: StdioCollector {
+      onStreamFinished: { root.installedOutput = text; root.finishInstalledQuery() }
     }
+    onExited: function(code) { root.installedExit = code; root.finishInstalledQuery() }
   }
 
   // check-plugins --recover: turns a stale "updating" into "failed" when no

@@ -20,7 +20,7 @@ clean() { local v=${1//[$'\t\r\n']/}; printf '%s' "${v:0:$2}"; }
 # the process itself would also restrict pacman's private database writes.
 query() {
   local output=$1 errors=$2 seconds=$3 fd reader
-  local -a codes
+  local -a codes sizes
   shift 3
   exec {fd}> >(head -c 65537 >"$errors")
   reader=$!
@@ -28,12 +28,31 @@ query() {
   codes=("${PIPESTATUS[@]}")
   exec {fd}>&-
   wait "$reader" || return 1
-  if (( $(stat -c %s "$output") > 1048576 || $(stat -c %s "$errors") > 65536 )); then
+  mapfile -t sizes < <(stat -c %s "$output" "$errors") || return 1
+  if (( ${#sizes[@]} != 2 || sizes[0] > 1048576 || sizes[1] > 65536 )); then
     printf 'Query exceeded the output limit\n' >"$errors"
     return 1
   fi
   (( codes[1] == 0 )) || return 1
   return "${codes[0]}"
+}
+
+# Read the first non-blank diagnostic line and strip known prefixes without
+# forking grep/sed on the failure path.
+first_reason() {
+  local file=$1 prefix1=$2 prefix2=$3 line
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    [[ $line =~ [^[:space:]] ]] || continue
+    if [[ $line == "$prefix1"* ]]; then
+      line=${line#"$prefix1"}
+      [[ -z $prefix2 || $line != "$prefix2"* ]] || line=${line#"$prefix2"}
+    elif [[ -n $prefix2 && $line == "$prefix2"* ]]; then
+      line=${line#"$prefix2"}
+    fi
+    printf '%s' "$line"
+    return
+  done <"$file"
 }
 
 result=()
@@ -44,7 +63,16 @@ tmpdir=$(mktemp -d) || exit 1
 errfile="$tmpdir/err"
 aurfile="$tmpdir/aur"
 aurerr="$tmpdir/aurerr"
-trap 'rm -rf "$tmpdir"' EXIT
+aur_pid=""
+snapshot=""
+cleanup() {
+  [[ -n $aur_pid ]] && kill "$aur_pid" 2>/dev/null || true
+  [[ -n $tmpdir ]] && rm -rf "$tmpdir"
+  [[ -n $snapshot ]] && rm -f "$snapshot"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # The AUR query runs alongside checkupdates rather than after it: both are
 # network-bound and independent, so the check takes as long as the slower one.
@@ -56,36 +84,82 @@ if command -v yay >/dev/null; then
   aur_pid=$!
 fi
 
+# Keep our own checkupdates db instead of sharing /tmp/checkup-db-$UID with
+# omarchy.system-update (which runs at boot and on connectivity changes): a
+# concurrent run fails with "unable to lock database" and its EXIT trap deletes
+# the other process's db.lck. Keeping it under $STATE_DIR also lets the first
+# check after boot reuse cached sync DBs via If-Modified-Since. Upstream
+# checkupdates leaves $CHECKUPDATES_DB unquoted in its trap, so only override
+# when the path contains no whitespace.
+own_db=0
+db="${CHECKUPDATES_DB:-}"
+if [[ -z $db ]]; then
+  if [[ $STATE_DIR != *[[:space:]]* ]]; then
+    db="$STATE_DIR/checkup-db"
+    own_db=1
+  else
+    fallback_db="${TMPDIR:-/tmp}/omarchy-updatecheck-db-${UID}"
+    if [[ $fallback_db != *[[:space:]]* ]]; then
+      db="$fallback_db"
+      own_db=1
+    else
+      db="${TMPDIR:-/tmp}/checkup-db-${UID}/"
+    fi
+  fi
+fi
+
 # checkupdates syncs a private copy of the db, so it needs no root. It already
 # drops packages pacman would ignore (IgnorePkg/IgnoreGroup).
 # Exit 0 = updates, 2 = none, anything else = failure.
-query "$tmpdir/arch" "$errfile" 120 checkupdates --nocolor; rc=$?
-out=$(<"$tmpdir/arch")
-if (( rc == 0 || rc == 2 )); then
-  ok=1
-  # Classify against the db checkupdates just synced, so packages new to the
-  # omarchy repo aren't labelled Arch; fall back to the system db.
-  db="${CHECKUPDATES_DB:-${TMPDIR:-/tmp}/checkup-db-${UID}/}"
-  declare -A omarchy_pkgs
-  if [[ -n $out ]]; then
-    repo=$(pacman -Sl omarchy --dbpath "$db" 2>/dev/null) || repo=$(pacman -Sl omarchy 2>/dev/null)
-    while read -r _ name _; do [[ -n ${name:-} ]] && omarchy_pkgs[$name]=1; done <<<"$repo"
+locked=1
+if (( own_db )); then
+  exec 8>"$STATE_DIR/system.lock"
+  if flock -w 125 8; then
+    mkdir -p "$db"
+    # Exclusive lock guarantees no sibling check-updates is using this DB.
+    rm -f "$db/db.lck"
+    rm -rf "$db/sync"/download-*
+  else
+    locked=0
   fi
-  while read -r name old arrow new _; do
-    [[ -z ${name:-} || $arrow != "->" || -z ${new:-} ]] && continue
-    if [[ -n ${omarchy_pkgs[$name]:-} ]]; then src=omarchy; else src=arch; fi
-    emit "$src"$'\t'"$name"$'\t'"$old"$'\t'"$new"
-  done <<<"$out"
+fi
+
+if (( locked )); then
+  if (( own_db )); then
+    CHECKUPDATES_DB="$db" query "$tmpdir/arch" "$errfile" 120 checkupdates --nocolor; rc=$?
+  else
+    query "$tmpdir/arch" "$errfile" 120 checkupdates --nocolor; rc=$?
+  fi
+  out=$(<"$tmpdir/arch")
+  if (( rc == 0 || rc == 2 )); then
+    ok=1
+    # Classify against the db checkupdates just synced, so packages new to the
+    # omarchy repo aren't labelled Arch; fall back to the system db.
+    declare -A omarchy_pkgs
+    if [[ -n $out ]]; then
+      repo=$(pacman -Slq omarchy --dbpath "$db" 2>/dev/null) || repo=$(pacman -Slq omarchy 2>/dev/null)
+      while read -r name; do [[ -n $name ]] && omarchy_pkgs[$name]=1; done <<<"$repo"
+    fi
+    while read -r name old arrow new _; do
+      [[ -z ${name:-} || $arrow != "->" || -z ${new:-} ]] && continue
+      if [[ -n ${omarchy_pkgs[$name]:-} ]]; then src=omarchy; else src=arch; fi
+      emit "$src"$'\t'"$name"$'\t'"$old"$'\t'"$new"
+    done <<<"$out"
+  else
+    if (( rc == 124 )); then reason="Timed out reaching the mirrors"
+    else reason=$(first_reason "$errfile" "==> " "ERROR: "); fi
+    emit "error"$'\t'"arch"$'\t'"$(clean "${reason:-checkupdates failed}" 120)"
+  fi
+  (( own_db )) && exec 8>&-
 else
-  if (( rc == 124 )); then reason="Timed out reaching the mirrors"
-  else reason=$(grep -m1 -v '^\s*$' "$errfile" | sed -E 's/^==> (ERROR: )?//'); fi
-  emit "error"$'\t'"arch"$'\t'"$(clean "${reason:-checkupdates failed}" 120)"
+  emit $'error\tarch\tAnother update check is already running'
 fi
 printf 'done\tarch\n'
 
 if (( have_yay )); then
   wait "$aur_pid"
-  rc=$(<"$aurfile.rc"); rm -f "$aurfile.rc"
+  aur_pid=""
+  rc=$(<"$aurfile.rc")
   aur=$(<"$aurfile")
   # omarchy-update skips some AUR packages (yay -Sua --ignore ...); leave them
   # out so they don't show as pending forever. Only parsed when there is AUR
@@ -119,7 +193,7 @@ if (( have_yay )); then
     done <<<"$aur"
   else
     if (( rc == 124 )); then reason="Timed out reaching the AUR"
-    else reason=$(grep -m1 -v '^\s*$' "$aurerr" | sed -E 's/^(-> |error: )//'); fi
+    else reason=$(first_reason "$aurerr" "-> " "error: "); fi
     emit "error"$'\t'"aur"$'\t'"$(clean "${reason:-yay failed}" 120)"
   fi
 else
@@ -129,9 +203,9 @@ printf 'done\taur\n'
 
 # Concurrent checks must never truncate each other's cache writes.
 snapshot=$(mktemp "$STATE.XXXXXX") || exit 1
-trap 'rm -rf "$tmpdir"; rm -f "$snapshot"' EXIT
 {
-  printf 'checked\t%s\n' "$(date +%s)"
+  printf 'checked\t%(%s)T\n' -1
   if (( ${#result[@]} )); then printf '%s\n' "${result[@]}"; fi
-} >"$snapshot" && mv "$snapshot" "$STATE" || exit 1
+} >"$snapshot" && mv -f "$snapshot" "$STATE" || exit 1
+snapshot=""
 (( ok ))

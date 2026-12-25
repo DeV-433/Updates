@@ -130,6 +130,9 @@ Column {
     border.color: Util.alpha(view.fg, 0.08)
     clip: true
 
+    readonly property var nameWidths: [0.32, 0.22, 0.4, 0.27, 0.35]
+    readonly property var versionWidths: [0.24, 0.3, 0.2, 0.28, 0.22]
+
     Column {
       x: Style.space(4)
       y: Style.space(4)
@@ -153,7 +156,7 @@ Column {
             anchors.left: skelStrip.right
             anchors.leftMargin: Style.space(10)
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width * [0.32, 0.22, 0.4, 0.27, 0.35][index % 5]
+            width: parent.width * skel.nameWidths[index % 5]
             height: Style.space(8)
             radius: height / 2
             color: Util.alpha(view.fg, 0.08)
@@ -162,7 +165,7 @@ Column {
             anchors.right: parent.right
             anchors.rightMargin: Style.space(10)
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width * [0.24, 0.3, 0.2, 0.28, 0.22][index % 5]
+            width: parent.width * skel.versionWidths[index % 5]
             height: Style.space(6)
             radius: height / 2
             color: Util.alpha(view.fg, 0.06)
@@ -368,9 +371,16 @@ Column {
   // `cur` (the model's current keys) may be passed in by callers that
   // already listed them for rowMap(), so each key list is walked once.
   function syncModel(model, keys, curKeys) {
+    var cur = curKeys || modelKeys(model)
+    if (cur.length === keys.length) {
+      var same = true
+      for (var s = 0; s < cur.length; s++) {
+        if (cur[s] !== keys[s]) { same = false; break }
+      }
+      if (same) return
+    }
     var want = Object.create(null)
     for (var w = 0; w < keys.length; w++) want[keys[w]] = true
-    var cur = curKeys || modelKeys(model)
     // Filtering usually removes whole repo sections. Notify ListView once
     // per contiguous range instead of once per package.
     for (var end = cur.length; end > 0;) {
@@ -381,11 +391,37 @@ Column {
       cur.splice(start, end - start)
       end = start
     }
-    for (var j = 0; j < keys.length; j++) {
-      if (cur[j] === keys[j]) continue
+    if (keys.length === 0) return
+    // Track remaining keys so new rows skip indexOf() and contiguous runs
+    // insert in a single model notification.
+    var inCur = Object.create(null)
+    for (var c = 0; c < cur.length; c++) inCur[cur[c]] = true
+    for (var j = 0; j < keys.length;) {
+      if (j < cur.length && cur[j] === keys[j]) { j++; continue }
+      if (!inCur[keys[j]]) {
+        var batch = [], batchKeys = []
+        while (j + batch.length < keys.length && !inCur[keys[j + batch.length]]) {
+          var k = keys[j + batch.length]
+          inCur[k] = true
+          batch.push({ key: k })
+          batchKeys.push(k)
+        }
+        if (j === cur.length) {
+          model.append(batch)
+          if (j + batch.length === keys.length) break
+          cur = cur.concat(batchKeys)
+        } else {
+          model.insert(j, batch)
+          cur = cur.slice(0, j).concat(batchKeys, cur.slice(j))
+        }
+        j += batch.length
+        continue
+      }
       var at = cur.indexOf(keys[j], j)
-      if (at < 0) { model.insert(j, { key: keys[j] }); cur.splice(j, 0, keys[j]) }
-      else { model.move(at, j, 1); cur.splice(at, 1); cur.splice(j, 0, keys[j]) }
+      model.move(at, j, 1)
+      cur.splice(at, 1)
+      cur.splice(j, 0, keys[j])
+      j++
     }
   }
   // Lookup for the rows: the new items, plus old entries for rows that are
@@ -519,7 +555,7 @@ Column {
         StackIcon {
           // Pulses only while the flyout is actually on screen; hidden
           // animations would just tick in the unmapped window.
-          active: view.live
+          active: view.live && (view.phase === "idle" || view.phase === "checking")
           visible: view.phase === "idle" || view.phase === "checking"
           readonly property real size: statusGlyph.font.pixelSize * 1.04
           x: (parent.width - size) / 2
@@ -624,7 +660,7 @@ Column {
         Text {
           id: bigCount
           readonly property string target: Commons.I18n.formatNumber(view.total)
-          readonly property bool live: view.phase === "pending"
+          readonly property bool live: view.live && view.phase === "pending"
           property string shown: target
           property int tick: 0
           readonly property int ticks: 14
@@ -646,7 +682,10 @@ Column {
           }
 
           onTargetChanged: scramble()
-          onLiveChanged: live ? scramble() : scrambleTimer.stop()
+          onLiveChanged: {
+            if (live) scramble()
+            else { scrambleTimer.stop(); shown = target }
+          }
 
           Timer {
             id: scrambleTimer
@@ -1159,7 +1198,7 @@ Column {
         ? Math.max(height, parent.width * view.ctl.pluginFetchDone / view.ctl.pluginFetchTotal) : height
       // Start each run empty. Only animate forward progress.
       Behavior on width {
-        enabled: pluginSection.checking && view.ctl.pluginFetchDone > 0
+        enabled: pluginSection.checking && !!view.ctl && view.ctl.pluginFetchDone > 0
         NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
       }
     }
@@ -1369,7 +1408,7 @@ Column {
     readonly property bool allBusy: !!view.ctl && view.ctl.pluginBusy && view.ctl.pluginUpdatable.length === 0
     readonly property int remaining: view.ctl ? view.ctl.pluginUpdatable.length : 0
     iconText: allBusy ? "󰓦" : "󰈈"
-    iconSpinning: allBusy
+    iconSpinning: allBusy && view.live
     text: !view.ctl ? ""
       : allBusy ? strings.t("ui.installing.plugin.updates.progress")
       : view.ctl.pluginBusy ? strings.tn("plugins.more", remaining).arg(Commons.I18n.formatNumber(remaining))

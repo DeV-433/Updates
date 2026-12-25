@@ -52,6 +52,36 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     if (!p.errorMessage) throw Error("Lost cached failure")
     p.loadSystemState("checked\t4")
     if (p.incomplete || p.errorMessage) throw Error("Failure persisted after recovery")
+    // Error lines after the 2000-package cap must still be recorded, and ties sort stably.
+    var many = []
+    for (var m = 0; m < 2005; m++) many.push("arch\tpkg-" + m + "\t1\t2")
+    many.push("error\taur\tlate-error")
+    var parsedMany = p.parse(many.join("\n"))
+    if (parsedMany.length !== 2000 || !p.aurFailed || p.aurError !== "late-error")
+      throw Error("Error line after update cap was dropped")
+    // Unchanged colors.toml must keep the same palette object reference.
+    p.parsePalette('accent = "#112233"\nblue = "#445566"\n')
+    var palRef = p.palette
+    p.parsePalette('accent = "#112233"\nblue = "#445566"\n')
+    if (p.palette !== palRef) throw Error("Unchanged palette invalidated bindings")
+    // installedQuery must wait for both streamFinished and exited, and ignore Object.prototype names.
+    p.updates = [
+      { source: "arch", name: "constructor", from: "1.0", to: "2.0" },
+      { source: "arch", name: "kept", from: "1.0", to: "2.0" },
+      { source: "arch", name: "upgraded", from: "1.0", to: "2.0" }
+    ]
+    p.checked = true
+    p.checking = false
+    p.installedExit = 0
+    p.finishInstalledQuery()
+    if (p.updates.length !== 3) throw Error("Pruned before stdout finished")
+    p.installedOutput = "kept 1.0\nupgraded 2.0\n"
+    p.finishInstalledQuery()
+    if (p.updates.length !== 1 || p.updates[0].name !== "kept")
+      throw Error("installedQuery pruning failed: " + JSON.stringify(p.updates))
+    p.parse("error\tarch\treset")
+    p.updates = []
+    p.parse("")
     p.captured = []
     p.pluginChecking = true
     p.notifyWhenDone = true

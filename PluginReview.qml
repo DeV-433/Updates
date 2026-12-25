@@ -23,9 +23,20 @@ Item {
   property var exitCode: null
   property var output: null
   readonly property bool loading: exitCode === null || output === null
+  readonly property color accentColor: Commons.Color.accent
+  readonly property color greenColor: ctl.paletteColor("green", accentColor)
+  readonly property color redColor: ctl.paletteColor("red", Commons.Color.urgent)
   property var files: []
-  readonly property var lines: summary ? approvals.map(a => a.id + "\n" + a.target + "\n")
-    : [].concat.apply([], files.map(file => file[0].folded ? file[0] : file))
+  readonly property var lines: {
+    if (summary) return approvals.map(a => a.id + "\n" + a.target + "\n")
+    var out = []
+    for (var i = 0; i < files.length; i++) {
+      var file = files[i]
+      if (file[0].folded) out.push(file[0])
+      else for (var j = 0; j < file.length; j++) out.push(file[j])
+    }
+    return out
+  }
 
   Component.onCompleted: loadPatch()
 
@@ -46,8 +57,11 @@ Item {
   }
   function finishPatch() {
     if (loading || exitCode !== 0 || !current) return
+    var raw = output
+    // Release the raw JSON copy once consumed so large patches aren't held twice.
+    output = ""
     var data
-    try { data = JSON.parse(output) } catch (_) { return }
+    try { data = JSON.parse(raw) } catch (_) { return }
     if (!data || data.target !== current.target || typeof data.base !== "string"
         || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(data.base)
         || data.base.length !== current.target.length || data.base === data.target
@@ -144,9 +158,9 @@ Item {
       bottomPadding: topPadding
       horizontalAlignment: Text.AlignLeft
       text: font.bold ? (line.folded ? "▸ " : "▾ ") + line.title : line
-      color: font.bold || text.startsWith("@@") ? Commons.Color.accent
-        : text.startsWith("+") ? review.ctl.paletteColor("green", Commons.Color.accent)
-        : text.startsWith("-") ? review.ctl.paletteColor("red", Commons.Color.urgent)
+      color: font.bold || text.startsWith("@@") ? review.accentColor
+        : text.startsWith("+") ? review.greenColor
+        : text.startsWith("-") ? review.redColor
         : review.ctl.foreground
       MouseArea {
         anchors.fill: parent

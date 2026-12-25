@@ -55,8 +55,9 @@ bounded() {
 # manifest.json; for everything else it checks that the path exists and is
 # not a symlink, so other files are written empty.
 validate_commit() {
-  local dir=$1 commit=$2 tmp tree entry path rc=1
+  local dir=$1 commit=$2 tmp tree entry path parent rc=1
   local -a files=() dirs=()
+  local -A seen_dirs=()
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/updatecheck-validate.XXXXXX") || return 1
   tree=$tmp/tree
   # Listed to a file first: a listing cut short could hide a symlink.
@@ -66,19 +67,30 @@ validate_commit() {
     path=${entry#*$'\t'}
     # Refuse paths that could escape the folder; git never creates them.
     case "/$path/" in // | */../* | */./* | *//* | */.git/*) rm -rf -- "$tmp"; return 1 ;; esac
-    [[ $path == */* ]] && dirs+=("$tree/${path%/*}")
+    if [[ $path == */* ]]; then
+      parent="$tree/${path%/*}"
+      if [[ -z ${seen_dirs[$parent]:-} ]]; then
+        seen_dirs[$parent]=1
+        dirs+=("$parent")
+      fi
+    fi
     case ${entry%% *} in
-      100644 | 100755) files+=("$tree/$path") ;;
+      100644 | 100755) [[ $path == manifest.json ]] || files+=("$tree/$path") ;;
       # Omarchy rejects all symlinks, including a linked manifest.
       120000) rm -rf -- "$tmp"; return 1 ;;
-      160000) dirs+=("$tree/$path") ;;
+      160000)
+        if [[ -z ${seen_dirs[$tree/$path]:-} ]]; then
+          seen_dirs[$tree/$path]=1
+          dirs+=("$tree/$path")
+        fi
+        ;;
       *) rm -rf -- "$tmp"; return 1 ;;
     esac
   done <"$tmp/list"
 
   if mkdir -p -- "$tree" "${dirs[@]}" &&
     read_manifest "$dir" "$commit" >"$tree/manifest.json" 2>/dev/null; then
-    for path in "${files[@]}"; do [[ -e $path ]] || : >"$path"; done
+    for path in "${files[@]}"; do : >"$path"; done
     bounded 30 omarchy-plugin-validate "$tree" >/dev/null 2>&1 && rc=0
   fi
   rm -rf -- "$tmp"
@@ -114,7 +126,7 @@ for approval in "${claimed[@]}"; do
   target=${key#*@}
   dir="$PLUGINS_DIR/$id"
   [[ -d $dir/.git ]] || { fail; continue; }
-  bounded 60 git -C "$dir" fetch --quiet --no-tags origin HEAD || { fail; continue; }
+  bounded 60 git -c gc.auto=0 -c maintenance.auto=false -C "$dir" fetch --quiet --no-tags origin HEAD || { fail; continue; }
   fetched=$(bounded 10 git -C "$dir" rev-parse --verify 'FETCH_HEAD^{commit}') || { fail; continue; }
   # Never substitute a newer tip, even if its manifest version is identical.
   [[ $fetched == "$target" ]] || { stale+=("$id"); fail; continue; }
@@ -122,7 +134,7 @@ for approval in "${claimed[@]}"; do
   [[ $head == "$base" && $base != "$target" ]] || { stale+=("$id"); fail; continue; }
   bounded 10 git -C "$dir" merge-base --is-ancestor "$head" "$target" || { fail diverged; continue; }
   # The checkout may have changed since the last check.
-  bounded 10 git -C "$dir" diff --quiet HEAD -- || { fail blocked; continue; }
+  bounded 10 git -C "$dir" diff --quiet --no-ext-diff --no-textconv HEAD -- || { fail blocked; continue; }
   # Validate first, so a bad update never needs rolling back; then merge
   # that exact commit. --ff-only changes nothing if local work conflicts.
   validate_commit "$dir" "$target" || { fail; continue; }
@@ -131,7 +143,7 @@ for approval in "${claimed[@]}"; do
   # Validation can take time. Recheck the reviewed starting point and worktree.
   [[ $(bounded 10 git -C "$dir" rev-parse --verify HEAD) == "$base" ]] ||
     { stale+=("$id"); fail; continue; }
-  bounded 10 git -C "$dir" diff --quiet "$base" -- || { fail blocked; continue; }
+  bounded 10 git -C "$dir" diff --quiet --no-ext-diff --no-textconv "$base" -- || { fail blocked; continue; }
   bounded 120 git -C "$dir" merge --ff-only "$target" >/dev/null 2>&1 || { fail blocked; continue; }
   set_status "" "$key"
   updated+=("$id")

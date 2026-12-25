@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-trap 'rm -r -- "$tmp"' EXIT
+trap 'rm -rf -- "$tmp"' EXIT
 export HOME="$tmp" XDG_CACHE_HOME="$tmp/cache" PATH="$tmp/bin:$PATH"
 mkdir "$tmp/bin"
 stub() {
@@ -245,3 +245,44 @@ stub checkupdates 'exit 2'
 stub yay 'exit 1'
 backend/check-updates >"$tmp/result"
 if grep -q '^error' "$cache/system.tsv"; then exit 1; fi
+
+# Private checkupdates DB: must not use /tmp/checkup-db-$UID, must clear a
+# stale db.lck and leftover download-* dir inside its own DB, and must respect
+# an explicit CHECKUPDATES_DB override without touching its lock file.
+private_db="$cache/checkup-db"
+mkdir -p "$private_db/sync/download-stale"
+touch "$private_db/db.lck"
+shared_db="$tmp/shared-db"
+mkdir -p "$shared_db"
+touch "$shared_db/db.lck"
+stub checkupdates 'printf "%s\n" "${CHECKUPDATES_DB:-<unset>}" >"$HOME/seen-db"; [[ ! -e "$CHECKUPDATES_DB/db.lck" && ! -d "$CHECKUPDATES_DB/sync/download-stale" ]]; exit 2'
+TMPDIR="$tmp" backend/check-updates >"$tmp/result"
+[[ $(<"$tmp/seen-db") == "$private_db" ]]
+[[ -e "$shared_db/db.lck" ]]
+stub checkupdates 'printf "%s\n" "${CHECKUPDATES_DB:-<unset>}" >"$HOME/seen-db"; [[ -e "$CHECKUPDATES_DB/db.lck" ]]; exit 2'
+CHECKUPDATES_DB="$shared_db" backend/check-updates >"$tmp/result"
+[[ $(<"$tmp/seen-db") == "$shared_db" ]]
+[[ -e "$shared_db/db.lck" ]]
+
+# Pure-bash error extraction handles prefixes and missing trailing newlines.
+stub checkupdates 'printf "==> ERROR: mirror down" >&2; exit 1'
+stub yay 'printf -- "-> aur down" >&2; exit 1'
+if backend/check-updates >"$tmp/result"; then exit 1; fi
+grep -Fx $'error\tarch\tmirror down' "$tmp/result"
+grep -Fx $'error\taur\taur down' "$tmp/result"
+
+# Zero git plugins still emits a clean checked timestamp.
+empty_home=$(mktemp -d "$tmp/empty.XXXXXX")
+mkdir -p "$empty_home/.config/omarchy/plugins"
+HOME="$empty_home" XDG_CACHE_HOME="$empty_home/cache" backend/check-plugins >"$tmp/result"
+grep -Eq '^checked	[0-9]+$' "$tmp/result"
+grep -Fx $'total\t0' "$tmp/result"
+
+# A non-blob manifest.json (directory) is rejected by read_manifest.
+git -C "$repo" rm -q manifest.json
+mkdir -p "$repo/manifest.json"
+echo '{}' >"$repo/manifest.json/nested.json"
+git -C "$repo" add .
+commit tree-manifest
+backend/check-plugins >"$tmp/result"
+grep -q $'^error\texample\t' "$tmp/result"
