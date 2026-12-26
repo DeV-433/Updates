@@ -42,7 +42,7 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     var theme = "theme\tdemo\tdemo\t123\t456\t1\tpending\t" + "a".repeat(40) + "\t" + "b".repeat(40)
     p.parsePlugins(theme)
     if (p.total !== 1 || p.pluginUpdatable.length || p.themeCount !== 1 ||
-        p.notificationContent().headline !== strings.tn("notice.themes", 1).arg(Commons.I18n.formatNumber(1)))
+        p.notificationContent().headline !== strings.t("themes.available"))
       throw Error("Theme-only notification or count failed")
     p.parsePlugins(theme + "\n" + row + "\t" + "a".repeat(40))
     p.installThemes(p.themeUpdatable)

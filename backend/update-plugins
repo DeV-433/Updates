@@ -169,9 +169,9 @@ fi
 
 msg=
 if (( ${#failed[@]} )); then
-  msg="Updated ${#updated[@]}, failed ${#failed[@]}: ${failed[*]}"
+  msg="Failed: ${failed[*]}"
 elif (( ${#updated[@]} )); then
-  msg="Updated ${#updated[@]} $kind$( (( ${#updated[@]} == 1 )) || echo s): ${updated[*]}"
+  msg="Updated: ${updated[*]}"
 fi
 (( ${#stale[@]} == 0 )) || msg+=". Update list changed. Check again: ${stale[*]}"
 [[ -z $msg ]] || timeout -k 5 15 omarchy-notification-send "${kind^} updates" "$msg" >/dev/null 2>&1

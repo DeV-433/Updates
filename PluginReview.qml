@@ -123,7 +123,7 @@ Item {
       font.pixelSize: Style.font.body
       color: Commons.Color.accent
       text: review.summary ? strings.t("review.approved")
-        : strings.t("review.title") + (review.batch ? "  " + (review.position + 1) + "/" + review.rows.length : "")
+        : strings.t("review.title")
     }
     Label { font.bold: true; visible: !!review.current; text: review.current?.id ?? "" }
     Label {

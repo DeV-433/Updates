@@ -341,7 +341,6 @@ Panel {
                headline: strings.t("notice.checkFailed"),
                body: (archError || aurError || errorMessage).slice(0, 200) }
     }
-    var shownPlugins = pluginUpdates.filter(function(p) { return !isLocal(p) })
     var lines = []
     if (total === 0 && incomplete) {
       if (archFailed) lines.push(strings.t("error.arch"))
@@ -362,30 +361,27 @@ Panel {
     // source. Only take the first three names instead of mapping everything.
     var names = []
     for (var i = 0; i < updates.length && names.length < 3; i++) names.push(updates[i].name)
-    for (var j = 0; j < shownPlugins.length && names.length < 3; j++) names.push(shownPlugins[j].name)
     var shown = names.join(", ")
-    var extra = updates.length + shownPlugins.length - names.length
+    var extra = updates.length - names.length
     if (extra > 0) shown = strings.tn("notice.more", extra).arg(Commons.I18n.formatNumber(extra)).arg(shown)
-    lines.push(shown)
+    if (shown) lines.push(shown)
     var parts = []
     var srcs = ["omarchy", "arch", "aur"]
     for (var k = 0; k < srcs.length; k++) {
       var n = count(srcs[k])
       if (n > 0) parts.push(sourceLabel(srcs[k]) + " " + Commons.I18n.formatNumber(n))
     }
-    if (visiblePluginCount > 0) parts.push(strings.t("plugins.count").arg(Commons.I18n.formatNumber(visiblePluginCount)))
-    if (themeCount > 0) parts.push(strings.t("themes.count").arg(Commons.I18n.formatNumber(themeCount)))
-    if (parts.length > 1) lines.push(parts.join("  ·  "))
+    if (visiblePluginCount > 0) parts.push(strings.t("plugins.available"))
+    if (themeCount > 0) parts.push(strings.t("themes.available"))
+    if (systemTotal && parts.length > 1) lines.push(parts.join("  ·  "))
     if (rebootNeeded) lines.push(strings.t("ui.restart.needed.after.installing"))
     if (archFailed || aurFailed) lines.push(strings.t("notice.failed").arg(archFailed ? "Arch" : "AUR"))
 
     if (pluginsIncomplete) lines.push(strings.t("plugins.incomplete"))
 
-    // One source: say which ("2 Omarchy updates"); several: the total.
-    var headline = parts.length > 1 ? strings.tn("notice.available", total).arg(Commons.I18n.formatNumber(total))
-        : themeCount > 0 ? strings.tn("notice.themes", total).arg(Commons.I18n.formatNumber(total))
-        : visiblePluginCount > 0 ? strings.tn("notice.plugins", total).arg(Commons.I18n.formatNumber(total))
-        : strings.tn("notice.source", total).arg(Commons.I18n.formatNumber(total)).arg(sourceLabel(updates[0].source))
+    var headline = !systemTotal ? parts.join(" · ")
+        : parts.length > 1 ? strings.tn("tooltip.updates", systemTotal).arg(Commons.I18n.formatNumber(systemTotal))
+        : strings.tn("notice.source", systemTotal).arg(Commons.I18n.formatNumber(systemTotal)).arg(sourceLabel(updates[0].source))
     return { glyph: "\u{F03D5}", urgency: "low", install: systemTotal > 0, stack: true,
              headline: headline, body: lines.join("\n") }
   }

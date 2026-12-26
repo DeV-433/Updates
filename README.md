@@ -26,7 +26,7 @@ without opening the flyout and get a notification when the check finishes.
 The three layers represent Arch (bottom), Omarchy (middle), and AUR (top).
 Each layer pulses during its check and turns solid if updates are available.
 A dot marks pending plugin or theme updates and pulses during installation. Hover over
-the icon for counts by source.
+the icon for package counts and plugin or theme availability.
 
 ### System packages
 
@@ -40,7 +40,7 @@ Select the eye icon on a plugin row to review its Git diff. Click a file
 heading to collapse or expand it. **Approve & install** applies the displayed
 revision. Plugins run with your user permissions, so only approve code you trust.
 
-For multiple plugins, choose **Review N plugin updates**. Approve or skip each
+For multiple plugins, choose **Review plugin updates**. Approve or skip each
 one, then select **Install approved**. Cancel, press `Esc`, or close the flyout
 to discard pending approvals. The shell reloads once after successful updates.
 
@@ -55,7 +55,7 @@ to discard pending approvals. The shell reloads once after successful updates.
 ### Themes
 
 Under **Plugins & themes**, click the download icon on a **Theme** row to
-install that revision, or choose **Update N themes** to install all eligible
+install that revision, or choose **Update themes** to install all eligible
 theme updates. These actions install directly, without the plugin diff review.
 Re-select an updated theme to apply its changes to the desktop.
 

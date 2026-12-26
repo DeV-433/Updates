@@ -16,19 +16,11 @@
   "error.check": "Could not check for updates",
   "notice.archHidden": "Arch check failed · Arch and Omarchy updates are not shown",
   "notice.aurHidden": "AUR check failed · AUR updates are not shown",
-  "notice.available": {
-    "one": "%1 update available",
-    "other": "%1 updates available"
-  },
   "notice.checkFailed": "Couldn't check for updates",
   "notice.failed": "%1 couldn't be checked",
   "notice.more": {
     "one": "%2 and %1 more",
     "other": "%2 and %1 more"
-  },
-  "notice.plugins": {
-    "one": "%1 plugin update",
-    "other": "%1 plugin updates"
   },
   "notice.source": {
     "one": "%1 %2 update",
@@ -38,26 +30,10 @@
     "one": "Review update · %1 new commit",
     "other": "Review update · %1 new commits"
   },
-  "plugins.count": "Plugins %1",
-  "plugins.fetching": "Fetching %1 of %2…",
-  "plugins.hide": {
-    "one": "%1 item with local changes · click to hide",
-    "other": "%1 items with local changes · click to hide"
-  },
+  "plugins.hide": "Hide local changes",
   "plugins.incomplete": "Some plugins or themes couldn't be checked",
-  "plugins.install": {
-    "one": "Review %1 plugin update",
-    "other": "Review %1 plugin updates"
-  },
-  "plugins.more": {
-    "one": "Review %1 more plugin update",
-    "other": "Review %1 more plugin updates"
-  },
-  "plugins.progress": "Git %1/%2",
-  "plugins.show": {
-    "one": "%1 item with local changes hidden · click to show",
-    "other": "%1 items with local changes hidden · click to show"
-  },
+  "plugins.install": "Review plugin updates",
+  "plugins.show": "Show local changes",
   "plugins.unavailable": "Plugin and theme check unavailable · retry shortly",
   "plugins.unreachable": "Couldn't reach %1 · not shown",
   "quip.arch": "Arch users hate this one weird trick.",
@@ -137,14 +113,8 @@
   "review.approve": "Approve",
   "review.accept": "Approve & install",
   "themes.name": "Theme · %1",
-  "themes.count": "Themes %1",
   "themes.update": "Update theme %1",
-  "themes.install": {
-    "one": "Update %1 theme",
-    "other": "Update %1 themes"
-  },
-  "notice.themes": {
-    "one": "%1 theme update",
-    "other": "%1 theme updates"
-  }
+  "themes.install": "Update themes",
+  "plugins.available": "Plugin updates",
+  "themes.available": "Theme updates"
 }

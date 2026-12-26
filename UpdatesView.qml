@@ -619,8 +619,7 @@ Column {
             tint: view.ctl ? view.ctl.repoColor("aur") : view.fg
           }
           SourceChip {
-            label: !view.ctl || !view.ctl.pluginChecking || view.ctl.pluginFetchTotal === 0 ? strings.t("ui.plugins")
-              : strings.t("plugins.progress").arg(Commons.I18n.formatNumber(view.ctl.pluginFetchDone)).arg(Commons.I18n.formatNumber(view.ctl.pluginFetchTotal))
+            label: strings.t("ui.plugins")
             done: !!view.ctl && !view.ctl.pluginChecking
             tint: view.pluginTint
           }
@@ -1091,29 +1090,6 @@ Column {
         font.letterSpacing: Style.space(1.5)
       }
 
-      // Count pill, like the legend counts above. Fades and settles in
-      // from just under full size when plugins are found.
-      Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        opacity: pluginSection.n > 0 && !pluginSection.checking ? 1 : 0
-        visible: opacity > 0
-        scale: 0.97 + 0.03 * opacity
-        Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
-        width: pillText.implicitWidth + Style.space(12)
-        height: pillText.implicitHeight + Style.space(2)
-        radius: height / 2
-        color: Util.alpha(view.pluginTint, 0.16)
-        Text {
-          id: pillText
-          anchors.centerIn: parent
-          textFormat: Text.PlainText
-          text: Commons.I18n.formatNumber(pluginSection.n)
-          color: view.pluginTint
-          font.family: Style.font.family
-          font.pixelSize: Style.font.caption
-          font.bold: true
-        }
-      }
     }
 
     // Status when there is nothing to list, or while fetching. Up to date
@@ -1151,8 +1127,7 @@ Column {
         visible: pluginSection.checking || !pluginSection.checked || pluginSection.hidden > 0
         textFormat: Text.PlainText
         text: pluginSection.checking
-          ? (view.ctl && view.ctl.pluginFetchTotal > 0
-             ? strings.t("plugins.fetching").arg(Commons.I18n.formatNumber(view.ctl.pluginFetchDone)).arg(Commons.I18n.formatNumber(view.ctl.pluginFetchTotal)) : strings.t("ui.fetching.progress"))
+          ? strings.t("ui.fetching.progress")
           : pluginSection.failed ? strings.t("ui.check.incomplete")
           : pluginSection.checked ? strings.t("ui.nothing.to.install")
           : strings.t("ui.not.checked.yet")
@@ -1174,8 +1149,8 @@ Column {
       foreground: view.showLocal ? Commons.Color.accent : view.muted
       hoverColor: Commons.Color.accent
       tooltipText: view.showLocal
-        ? strings.tn("plugins.hide", pluginSection.hidden).arg(Commons.I18n.formatNumber(pluginSection.hidden))
-        : strings.tn("plugins.show", pluginSection.hidden).arg(Commons.I18n.formatNumber(pluginSection.hidden))
+        ? strings.t("plugins.hide")
+        : strings.t("plugins.show")
       onClicked: view.showLocal = !view.showLocal
     }
   }
@@ -1411,13 +1386,11 @@ Column {
     bordered: true
     // Spins only when everything left is installing; otherwise it offers the rest.
     readonly property bool allBusy: !!view.ctl && view.ctl.pluginBusy && view.ctl.pluginUpdatable.length === 0
-    readonly property int remaining: view.ctl ? view.ctl.pluginUpdatable.length : 0
     iconText: allBusy ? "󰓦" : "󰈈"
     iconSpinning: allBusy && view.live
     text: !view.ctl ? ""
       : allBusy ? strings.t("ui.installing.plugin.updates.progress")
-      : view.ctl.pluginBusy ? strings.tn("plugins.more", remaining).arg(Commons.I18n.formatNumber(remaining))
-      : strings.tn("plugins.install", remaining).arg(Commons.I18n.formatNumber(remaining))
+      : strings.t("plugins.install")
     onClicked: if (view.ctl) view.ctl.reviewPlugins(view.ctl.pluginUpdatable)
   }
 
@@ -1429,7 +1402,7 @@ Column {
     bordered: true
     iconText: remaining ? "󰇚" : "󰓦"
     iconSpinning: remaining === 0 && view.live
-    text: remaining ? strings.tn("themes.install", remaining).arg(Commons.I18n.formatNumber(remaining))
+    text: remaining ? strings.t("themes.install")
                     : strings.t("ui.installing.progress")
     onClicked: if (view.ctl) view.ctl.installThemes(view.ctl.themeUpdatable)
   }
