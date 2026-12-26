@@ -46,6 +46,14 @@ Column {
   readonly property color danger: ctl ? ctl.paletteColor("red", urgent) : urgent
   readonly property color pluginTint: ctl ? ctl.paletteColor("cyan", Commons.Color.accent) : Commons.Color.accent
 
+  readonly property color themeTint: {
+    if (!ctl) return fg
+    const cyan = ctl.paletteColor("cyan", "")
+    const magenta = ctl.paletteColor("magenta", "")
+    if (magenta && (!cyan || ctl.colorDistance(cyan, magenta) > 90)) return magenta
+    return ctl.pickDistinct(["magenta", "orange", "yellow", "blue"], [String(pluginTint)]) || fg
+  }
+
   // Index in `to` where it starts to differ from `from`, backed up to the
   // start of that segment so "1.2.10" vs "1.2.9" highlights "10".
   function splitAt(from, to) {
@@ -1063,10 +1071,9 @@ Column {
   }
 
   component SourceHeading: Text {
-    required property string status
     anchors.verticalCenter: parent.verticalCenter
     textFormat: Text.PlainText
-    color: status === "pending" ? view.pluginTint : view.muted
+    color: view.muted
     font.family: Style.font.family
     font.pixelSize: Style.font.caption
     font.bold: true
@@ -1119,13 +1126,11 @@ Column {
       id: pluginHeader
       anchors.left: parent.left
       text: strings.t("ui.plugins.heading")
-      status: pluginSection.plugins
     }
     SourceHeading {
       id: themeHeader
       anchors.right: parent.right
       text: strings.t("ui.themes.heading")
-      status: pluginSection.themes
     }
     SourceStatus {
       anchors.horizontalCenter: parent.horizontalCenter
@@ -1243,7 +1248,8 @@ Column {
         readonly property var modelData: view.pluginMap[key] || ({ id: key, name: "", from: "", to: "", commits: 0, status: "pending" })
         readonly property string st: modelData.status
         readonly property bool stuck: st === "blocked" || st === "diverged"
-        readonly property color tint: st === "failed" ? view.danger : stuck ? view.muted : view.pluginTint
+        readonly property color sourceTint: modelData.theme ? view.themeTint : view.pluginTint
+        readonly property color tint: st === "failed" ? view.danger : stuck ? view.muted : sourceTint
 
         width: ListView.view.width
         height: Style.space(30)
@@ -1274,8 +1280,8 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           elide: Text.ElideRight
-          text: pluginRow.modelData.theme ? strings.t("themes.name").arg(pluginRow.modelData.name) : pluginRow.modelData.name
-          color: pluginRow.stuck ? view.muted : view.fg
+          text: pluginRow.modelData.name
+          color: pluginRow.sourceTint
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
         }

@@ -110,7 +110,6 @@
   "review.install": "Install approved",
   "review.approve": "Approve",
   "review.accept": "Approve & install",
-  "themes.name": "Theme · %1",
   "themes.update": "Update theme %1",
   "themes.install": "Update themes",
   "plugins.available": "Plugin updates",
