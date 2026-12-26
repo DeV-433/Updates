@@ -1,6 +1,7 @@
 #!/bin/bash
-# update-plugins <id@target@reviewed-base>...
-# Updates the given git-managed plugins the way `omarchy plugin update --yes`
+# update-plugins [--themes] <id@target@reviewed-base>...
+# Themes use the same cache and revision checks but skip plugin validation
+# and shell reloads. The default mode updates Git-managed plugins the way `omarchy plugin update --yes`
 # does, but validates the fetched commit before fast-forwarding (so nothing
 # ever needs rolling back and local changes are never discarded), records progress
 # in the state file the flyout watches and reloads the shell only once.
@@ -8,10 +9,17 @@
 # which would kill a process the flyout owned.
 set -u
 source "$(dirname "$0")/manifest.sh" || exit 1
+source "$(dirname "$0")/fetch.sh" || exit 1
 export GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
-PLUGINS_DIR="$HOME/.config/omarchy/plugins"
+CHECKOUTS_DIR="$HOME/.config/omarchy/plugins"
+kind=plugin
+if [[ ${1:-} == --themes ]]; then
+  shift
+  kind=theme
+  CHECKOUTS_DIR="$HOME/.config/omarchy/themes"
+fi
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-updatecheck"
 STATE="$STATE_DIR/plugins.tsv"
 mkdir -p "$STATE_DIR"
@@ -22,8 +30,8 @@ touch "$STATE"
 set_status() {
   (
     flock 9 || exit 1
-    awk -F'\t' -v OFS='\t' -v st="$1" -v key="$2" '
-      $1 == "plugin" && ($2 "@" $8) == key {
+    awk -F'\t' -v OFS='\t' -v kind="$kind" -v st="$1" -v key="$2" '
+      $1 == kind && ($2 "@" $8) == key {
         if (st == "updating" && $7 != "pending" && $7 != "failed") exit 1
         found = 1
         if (st == "") next
@@ -99,8 +107,10 @@ validate_commit() {
 
 # Reject the whole command before doing any work if a pin is missing.
 (( $# )) || exit 1
+id_pattern='[A-Za-z0-9][A-Za-z0-9._-]{0,99}'
+[[ $kind == theme ]] && id_pattern='[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}'
 for key in "$@"; do
-  [[ $key =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[0-9a-f]{40}([0-9a-f]{24})?@[0-9a-f]{40}([0-9a-f]{24})?$ && $key != *..* ]] || exit 1
+  [[ $key =~ ^${id_pattern}@[0-9a-f]{40}([0-9a-f]{24})?@[0-9a-f]{40}([0-9a-f]{24})?$ && ( $kind == theme || $key != *..* ) ]] || exit 1
 done
 
 exec 8>"$STATE_DIR/run.lock"
@@ -124,10 +134,9 @@ for approval in "${claimed[@]}"; do
   base=${approval##*@}
   id=${key%@*}
   target=${key#*@}
-  dir="$PLUGINS_DIR/$id"
+  dir="$CHECKOUTS_DIR/$id"
   [[ -d $dir/.git ]] || { fail; continue; }
-  bounded 60 git -c gc.auto=0 -c maintenance.auto=false -C "$dir" fetch --quiet --no-tags origin HEAD || { fail; continue; }
-  fetched=$(bounded 10 git -C "$dir" rev-parse --verify 'FETCH_HEAD^{commit}') || { fail; continue; }
+  fetched=$(fetch_tip "$dir" "$kind" 60) || { fail; continue; }
   # Never substitute a newer tip, even if its manifest version is identical.
   [[ $fetched == "$target" ]] || { stale+=("$id"); fail; continue; }
   head=$(bounded 10 git -C "$dir" rev-parse --verify HEAD) || { fail; continue; }
@@ -135,16 +144,18 @@ for approval in "${claimed[@]}"; do
   bounded 10 git -C "$dir" merge-base --is-ancestor "$head" "$target" || { fail diverged; continue; }
   # The checkout may have changed since the last check.
   bounded 10 git -C "$dir" diff --quiet --no-ext-diff --no-textconv HEAD -- || { fail blocked; continue; }
-  # Validate first, so a bad update never needs rolling back; then merge
-  # that exact commit. --ff-only changes nothing if local work conflicts.
-  validate_commit "$dir" "$target" || { fail; continue; }
-  # Reject summary-only changes even for a stale UI or a direct invocation.
-  bounded 30 "$(dirname "$0")/review-plugin" "$id" "$target" "$base" >/dev/null || { fail; continue; }
-  # Validation can take time. Recheck the reviewed starting point and worktree.
-  [[ $(bounded 10 git -C "$dir" rev-parse --verify HEAD) == "$base" ]] ||
-    { stale+=("$id"); fail; continue; }
-  bounded 10 git -C "$dir" diff --quiet --no-ext-diff --no-textconv "$base" -- || { fail blocked; continue; }
-  bounded 120 git -C "$dir" merge --ff-only "$target" >/dev/null 2>&1 || { fail blocked; continue; }
+  if [[ $kind == plugin ]]; then
+    # Validate first, so a bad update never needs rolling back; then merge
+    # that exact commit. --ff-only changes nothing if local work conflicts.
+    validate_commit "$dir" "$target" || { fail; continue; }
+    # Reject summary-only changes even for a stale UI or a direct invocation.
+    bounded 30 "$(dirname "$0")/review-plugin" "$id" "$target" "$base" >/dev/null || { fail; continue; }
+    # Validation can take time. Recheck the reviewed starting point and worktree.
+    [[ $(bounded 10 git -C "$dir" rev-parse --verify HEAD) == "$base" ]] ||
+      { stale+=("$id"); fail; continue; }
+    bounded 10 git -C "$dir" diff --quiet --no-ext-diff --no-textconv "$base" -- || { fail blocked; continue; }
+  fi
+  bounded 120 git -C "$dir" merge --ff-only --no-overwrite-ignore "$target" >/dev/null 2>&1 || { fail blocked; continue; }
   set_status "" "$key"
   updated+=("$id")
 done
@@ -152,7 +163,7 @@ done
 # Done with the checkouts: let checks run again before reloading the shell.
 exec 8>&-
 
-if (( ${#updated[@]} )); then
+if [[ $kind == plugin ]] && (( ${#updated[@]} )); then
   timeout -k 5 30 omarchy-shell shell reloadPlugins >/dev/null 2>&1
 fi
 
@@ -160,8 +171,8 @@ msg=
 if (( ${#failed[@]} )); then
   msg="Updated ${#updated[@]}, failed ${#failed[@]}: ${failed[*]}"
 elif (( ${#updated[@]} )); then
-  msg="Updated ${#updated[@]} plugin$( (( ${#updated[@]} == 1 )) || echo s): ${updated[*]}"
+  msg="Updated ${#updated[@]} $kind$( (( ${#updated[@]} == 1 )) || echo s): ${updated[*]}"
 fi
 (( ${#stale[@]} == 0 )) || msg+=". Update list changed. Check again: ${stale[*]}"
-[[ -z $msg ]] || timeout -k 5 15 omarchy-notification-send "Plugin updates" "$msg" >/dev/null 2>&1
+[[ -z $msg ]] || timeout -k 5 15 omarchy-notification-send "${kind^} updates" "$msg" >/dev/null 2>&1
 (( ${#failed[@]} == 0 ))

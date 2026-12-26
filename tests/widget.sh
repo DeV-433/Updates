@@ -39,6 +39,17 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     p.parsePlugins("checked\t1\nerror\tdemo\tDemo")
     if (root.tooltip() !== strings.t("tooltip.incomplete") || p.notificationContent().headline !== strings.t("ui.check.incomplete"))
       throw Error("Failed plugin check was reported as clean")
+    var theme = "theme\tdemo\tdemo\t123\t456\t1\tpending\t" + "a".repeat(40) + "\t" + "b".repeat(40)
+    p.parsePlugins(theme)
+    if (p.total !== 1 || p.pluginUpdatable.length || p.themeCount !== 1 ||
+        p.notificationContent().headline !== strings.tn("notice.themes", 1).arg(Commons.I18n.formatNumber(1)))
+      throw Error("Theme-only notification or count failed")
+    p.parsePlugins(theme + "\n" + row + "\t" + "a".repeat(40))
+    p.installThemes(p.themeUpdatable)
+    if (p.captured.slice(1).join() !== "--themes,demo@" + "a".repeat(40) + "@" + "b".repeat(40)
+        || p.pluginUpdatable.length !== 1 || p.themeUpdatable.length || p.total !== 2)
+      throw Error("Theme install affected same-name plugin")
+    p.captured = []
     p.parsePlugins("checked\t2")
     p.checking = true
     p.notifyWhenDone = true

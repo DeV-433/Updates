@@ -286,3 +286,46 @@ git -C "$repo" add .
 commit tree-manifest
 backend/check-plugins >"$tmp/result"
 grep -q $'^error\texample\t' "$tmp/result"
+
+# A theme tracks its own branch, including wallpaper-only changes. Use the
+# same directory name as the plugin to exercise independent cache rows.
+repo=$tmp/theme-source
+theme=$HOME/.config/omarchy/themes/example
+git init -q "$repo"
+echo black >"$repo/colors.toml"
+git -C "$repo" add .
+commit initial
+git -C "$repo" branch custom
+git clone -qb custom "$repo" "$theme"
+git -C "$repo" switch -q custom
+printf 'image\0data' >"$repo/preview.png"
+git -C "$repo" add .
+commit wallpaper
+git -C "$repo" switch -q -
+ln -s "$theme" "${theme%/*}/linked"
+mkdir -p "${theme%/*}/manual"
+touch "${theme%/*}/manual/.git"
+theme_base=$(git -C "$theme" rev-parse HEAD)
+tip=$(git -C "$repo" rev-parse custom)
+pin="example@$tip@$theme_base"
+backend/check-plugins >"$tmp/result"
+grep -Fx $'total\t3' "$tmp/result"
+grep -Fx $'theme\texample\texample\t'"${theme_base:0:7}"$'\t'"${tip:0:7}"$'\t1\tpending\t'"$tip"$'\t'"$theme_base" "$tmp/result"
+echo edited >"$theme/colors.toml"
+if backend/update-plugins --themes "$pin"; then exit 1; fi
+grep -Fx edited "$theme/colors.toml"
+grep -q $'^theme\t.*\tblocked\t' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
+git -C "$theme" restore colors.toml
+backend/check-plugins >"$tmp/result"
+git -C "$repo" switch -q custom
+echo white >"$repo/colors.toml"
+commit newer
+if backend/update-plugins --themes "$pin"; then exit 1; fi
+[[ $(git -C "$theme" rev-parse HEAD) == "$theme_base" ]]
+backend/check-plugins >"$tmp/result"
+rm -f "$HOME/reloaded"
+backend/update-plugins --themes "example@$(git -C "$repo" rev-parse HEAD)@$theme_base"
+[[ ! -e $HOME/reloaded && -f $theme/preview.png ]]
+grep -Fx white "$theme/colors.toml"
+if grep -q '^theme' "$tmp/cache/omarchy-updatecheck/plugins.tsv"; then exit 1; fi
+grep -q $'^error\texample\t' "$tmp/cache/omarchy-updatecheck/plugins.tsv"

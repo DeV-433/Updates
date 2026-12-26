@@ -41,10 +41,10 @@
   "plugins.count": "प्लगइन %1",
   "plugins.fetching": "%2 में से %1 मिल रहे हैं…",
   "plugins.hide": {
-    "one": "स्थानीय बदलाव वाले %1 प्लगइन · छिपाने के लिए क्लिक करें",
-    "other": "स्थानीय बदलाव वाले %1 प्लगइन · छिपाने के लिए क्लिक करें"
+    "one": "स्थानीय बदलाव वाले %1 आइटम · छिपाने के लिए क्लिक करें",
+    "other": "स्थानीय बदलाव वाले %1 आइटम · छिपाने के लिए क्लिक करें"
   },
-  "plugins.incomplete": "कुछ प्लगइन जाँचे नहीं जा सके",
+  "plugins.incomplete": "कुछ प्लगइन या थीम जाँचे नहीं जा सके",
   "plugins.install": {
     "one": "%1 प्लगइन अपडेट की समीक्षा करें",
     "other": "%1 प्लगइन अपडेट की समीक्षा करें"
@@ -53,12 +53,12 @@
     "one": "%1 और प्लगइन अपडेट की समीक्षा करें",
     "other": "%1 और प्लगइन अपडेट की समीक्षा करें"
   },
-  "plugins.progress": "प्लगइन %1/%2",
+  "plugins.progress": "Git %1/%2",
   "plugins.show": {
-    "one": "स्थानीय बदलाव वाले %1 प्लगइन छिपे हैं · दिखाने के लिए क्लिक करें",
-    "other": "स्थानीय बदलाव वाले %1 प्लगइन छिपे हैं · दिखाने के लिए क्लिक करें"
+    "one": "स्थानीय बदलाव वाले %1 आइटम छिपे हैं · दिखाने के लिए क्लिक करें",
+    "other": "स्थानीय बदलाव वाले %1 आइटम छिपे हैं · दिखाने के लिए क्लिक करें"
   },
-  "plugins.unavailable": "प्लगइन जाँच उपलब्ध नहीं है · थोड़ी देर में फिर प्रयास करें",
+  "plugins.unavailable": "प्लगइन और थीम जाँच उपलब्ध नहीं है · फिर प्रयास करें",
   "plugins.unreachable": "%1 से संपर्क नहीं हुआ · नहीं दिखाए गए",
   "quip.arch": "Arch उपयोगकर्ता इस तरकीब से चिढ़ते हैं।",
   "quip.aur": "AUR में भी कुछ नहीं। अजीब है।",
@@ -94,7 +94,7 @@
     "other": "%1 अपडेट"
   },
   "ui.all.caught.up": "सब अपडेट है",
-  "ui.arch.omarchy.aur.plugins": "Arch · Omarchy · AUR · प्लगइन",
+  "ui.arch.omarchy.aur.plugins": "Arch · Omarchy · AUR · प्लगइन · थीम",
   "ui.aur.check.failed": "AUR की जाँच विफल",
   "ui.check": "जाँचें",
   "ui.check.failed": "जाँच विफल",
@@ -108,7 +108,7 @@
   "ui.install": "इंस्टॉल करें",
   "ui.install.failed": "इंस्टॉल विफल",
   "ui.install.update": "प्लगइन अपडेट की समीक्षा",
-  "ui.installing.plugin.updates.progress": "प्लगइन अपडेट इंस्टॉल हो रहे हैं…",
+  "ui.installing.plugin.updates.progress": "अपडेट इंस्टॉल हो रहे हैं…",
   "ui.installing.progress": "इंस्टॉल हो रहा है…",
   "ui.local.changes.update.manually": "स्थानीय बदलाव · खुद अपडेट करें",
   "ui.local.commits.update.manually": "स्थानीय कमिट · खुद अपडेट करें",
@@ -117,8 +117,8 @@
   "ui.nothing.new": "कुछ नया नहीं",
   "ui.nothing.to.install": "इंस्टॉल करने के लिए कुछ नहीं",
   "ui.nothing.to.update": "कोई अपडेट नहीं",
-  "ui.plugins": "प्लगइन",
-  "ui.plugins.heading": "प्लगइन",
+  "ui.plugins": "प्लगइन और थीम",
+  "ui.plugins.heading": "प्लगइन और थीम",
   "ui.restart.needed.after.installing": "इंस्टॉल के बाद रीस्टार्ट ज़रूरी है",
   "ui.retry.install": "प्लगइन अपडेट की समीक्षा",
   "ui.show.all": "सभी दिखाएँ",
@@ -135,5 +135,16 @@
   "review.skip": "छोड़ें",
   "review.install": "स्वीकृत अपडेट इंस्टॉल करें",
   "review.approve": "स्वीकार करें",
-  "review.accept": "स्वीकार और इंस्टॉल करें"
+  "review.accept": "स्वीकार और इंस्टॉल करें",
+  "themes.name": "थीम · %1",
+  "themes.count": "थीम %1",
+  "themes.update": "%1 थीम अपडेट करें",
+  "themes.install": {
+    "one": "%1 थीम अपडेट करें",
+    "other": "%1 थीम अपडेट करें"
+  },
+  "notice.themes": {
+    "one": "%1 थीम अपडेट",
+    "other": "%1 थीम अपडेट"
+  }
 }

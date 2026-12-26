@@ -1,9 +1,10 @@
 #!/bin/bash
-# Checks every git-managed plugin in ~/.config/omarchy/plugins for upstream
+# Checks Git-managed plugins and themes for upstream
 # changes and writes the result to the state file the flyout watches (also
 # printed to stdout). One tab-separated line each:
 #   checked<TAB><epoch seconds>
 #   plugin<TAB>id<TAB>name<TAB>from<TAB>to<TAB>commits<TAB>status<TAB>target
+#   theme<TAB>same fields as plugin<TAB>base
 #   error<TAB>id<TAB>name
 # status is "pending", "blocked" for tracked edits, or "diverged" for local commits that
 # can't be fast-forwarded. from/to are manifest versions, or short commit
@@ -23,6 +24,7 @@
 set -u
 source "$(dirname "$0")/manifest.sh" || exit 1
 bounded() { local limit=$1; shift; timeout -k 2 "$limit" "$@" 8>&-; }
+source "$(dirname "$0")/fetch.sh" || exit 1
 export GIT_TERMINAL_PROMPT=0
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
@@ -42,7 +44,7 @@ if [[ ${1:-} == --recover ]]; then
   grep -Eq $'\tupdating(\t|$)' "$STATE" || exit 0
   exec 9>"$STATE.lock"
   flock 9
-  awk -F'\t' -v OFS='\t' '$1 == "plugin" && $7 == "updating" { $7 = "failed" } { print }' \
+  awk -F'\t' -v OFS='\t' '($1 == "plugin" || $1 == "theme") && $7 == "updating" { $7 = "failed" } { print }' \
     "$STATE" >"$STATE.new" && mv -f "$STATE.new" "$STATE"
   echo recovered
   exit 0
@@ -53,22 +55,20 @@ fi
 clean_into() { local v=${2//[$'\t\r\n']/}; printf -v "$1" '%s' "${v:0:$3}"; }
 
 check_one() {
-  local dir=$1 id=${1##*/}
+  local dir=$1 id=${1##*/} kind=plugin base
+  if [[ ${dir%/*} == "$HOME/.config/omarchy/themes" ]]; then kind=theme; fi
   local name="" from="" to="" ahead behind target c_name c_from c_to
   # Manifest is only read for plugins worth reporting (most are up to date).
-  manifest() { { read -r name; read -r from; } < <(jq -r '(.name // ""), (.version // "")' "$dir/manifest.json" 2>/dev/null); }
+  manifest() {
+    [[ $kind == plugin ]] || return 0
+    { read -r name; read -r from; } < <(jq -r '(.name // ""), (.version // "")' "$dir/manifest.json" 2>/dev/null)
+  }
   # Every git call has a deadline, so a check always finishes. --no-tags and
   # gc/maintenance off: a check only needs HEAD, and background housekeeping
   # in every repo at once is wasted CPU. One rev-list gives both counts:
   # ahead > 0 with behind > 0 means local commits can't be fast-forwarded.
-  if ! timeout -k 5 30 git -c gc.auto=0 -c maintenance.auto=false -C "$dir" fetch --quiet --no-tags origin HEAD 2>/dev/null; then
-    manifest
-    clean_into c_name "${name:-$id}" 80
-    printf 'error\t%s\t%s\n' "$id" "$c_name"
-    return
-  fi
   export GIT_NO_LAZY_FETCH=1
-  if ! target=$(timeout -k 5 10 git -C "$dir" rev-parse --verify 'FETCH_HEAD^{commit}' 2>/dev/null) ||
+  if ! target=$(fetch_tip "$dir" "$kind" 30 2>/dev/null) ||
      ! read -r ahead behind < <(timeout -k 5 10 git -C "$dir" rev-list --left-right --count "HEAD...$target" 2>/dev/null); then
     manifest
     clean_into c_name "${name:-$id}" 80
@@ -79,7 +79,7 @@ check_one() {
 
   # Compare the full incoming change. Only suppress a confirmed empty diff
   # outside documentation and marketplace art. Keep runtime assets visible.
-  if (( ahead == 0 )) && timeout -k 5 10 git -C "$dir" diff --quiet --no-ext-diff --no-textconv --no-renames HEAD "$target" -- \
+  if [[ $kind == plugin ]] && (( ahead == 0 )) && timeout -k 5 10 git -C "$dir" diff --quiet --no-ext-diff --no-textconv --no-renames HEAD "$target" -- \
       ':(exclude,top,icase)'{README,CHANGELOG}{,.md,.rst,.txt} \
       ':(exclude,top,icase)preview.'{png,jpg,jpeg,webp,avif,gif} \
       ':(exclude,top,glob,icase)docs/**/*.md' \
@@ -93,6 +93,15 @@ check_one() {
     status=diverged
   elif ! timeout -k 5 10 git -C "$dir" diff --quiet --no-ext-diff --no-textconv HEAD --; then
     status=blocked
+  fi
+
+  if [[ $kind == theme ]]; then
+    if ! base=$(bounded 10 git -C "$dir" rev-parse --verify HEAD 2>/dev/null); then
+      printf 'error\t%s\t%s\n' "$id" "$id"
+      return
+    fi
+    printf 'theme\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$id" "${base:0:7}" "${target:0:7}" "$behind" "$status" "$target" "$base"
+    return
   fi
 
   local incoming
@@ -123,6 +132,10 @@ trap 'rm -f "$tmp"; rm -rf "$work"' EXIT
 MAX_JOBS=8
 dirs=()
 for dir in "$PLUGINS_DIR"/*/; do [[ -d $dir/.git ]] && dirs+=("${dir%/}"); done
+# Match omarchy theme extras, excluding symlinked checkouts and worktrees.
+for dir in "$HOME/.config/omarchy/themes"/*; do
+  [[ ! -L $dir && -d $dir/.git && ${dir##*/} =~ ^[a-zA-Z0-9_][a-zA-Z0-9._+-]{0,99}$ ]] && dirs+=("$dir")
+done
 printf 'total\t%s\n' "${#dirs[@]}"
 i=0
 running=0

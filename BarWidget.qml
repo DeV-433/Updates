@@ -44,8 +44,9 @@ BarWidget {
       var n = panel.count(srcs[i][0])
       if (n > 0) parts.push(srcs[i][1] + " " + Commons.I18n.formatNumber(n))
     }
-    var p = panel.pluginTotal - panel.pluginLocalCount
+    var p = panel.visiblePluginCount
     if (p > 0) parts.push(strings.t("plugins.count").arg(Commons.I18n.formatNumber(p)))
+    if (panel.themeCount > 0) parts.push(strings.t("themes.count").arg(Commons.I18n.formatNumber(panel.themeCount)))
     if (panel.incomplete) parts.push(strings.t("ui.check.incomplete"))
     return parts.join(" · ")
   }

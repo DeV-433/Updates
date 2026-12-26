@@ -1,7 +1,7 @@
 # Updates
 
-Check Arch, Omarchy, AUR, and shell plugin updates from one Omarchy bar flyout.
-Launch the system updater or review each plugin’s Git diff before installing.
+Check Arch, Omarchy, AUR, shell plugin, and theme updates from one Omarchy bar flyout.
+Launch the system updater, review plugin diffs, or update Git-managed themes.
 
 <p align="center">
   <img src="preview.png" width="100%" alt="Updates flyout showing four pending system updates and one Clock plugin update ready for review.">
@@ -25,7 +25,7 @@ without opening the flyout and get a notification when the check finishes.
 
 The three layers represent Arch (bottom), Omarchy (middle), and AUR (top).
 Each layer pulses during its check and turns solid if updates are available.
-A dot marks pending plugin updates and pulses during installation. Hover over
+A dot marks pending plugin or theme updates and pulses during installation. Hover over
 the icon for counts by source.
 
 ### System packages
@@ -49,14 +49,27 @@ to discard pending approvals. The shell reloads once after successful updates.
 - Every changed file must show a text diff. If Git reports only a summary
   for any file, including a binary asset, permission change, or empty file,
   or if the patch exceeds 256 KiB, review and update that plugin manually.
-- The eye icon beside **PLUGINS** reveals plugins with tracked edits or
+- The eye icon beside **PLUGINS & THEMES** reveals plugins with tracked edits or
   diverging local commits. Update those by hand.
+
+### Themes
+
+Under **Plugins & themes**, click the download icon on a **Theme** row to
+install that revision, or choose **Update N themes** to install all eligible
+theme updates. These actions install directly, without the plugin diff review.
+Re-select an updated theme to apply its changes to the desktop.
+
+Updates checks user-installed Git clones in `~/.config/omarchy/themes/` on
+their configured upstream branches. It skips symlinked themes and linked
+worktrees. Stock themes come with Omarchy. The eye icon reveals themes with
+tracked edits or diverging commits. Updates only fast-forwards clean checkouts.
+If either commit changed since the check, run **Check** again.
 
 ## How checks work
 
 - There’s no scheduled polling. Opening the flyout also triggers a check if
-  pacman’s log has changed since the last check. A plugin check runs
-  `git fetch` in each Git-managed plugin directory.
+  pacman’s log has changed since the last check. A check runs
+  `git fetch` in each Git-managed plugin and theme directory.
 - When pacman’s log changes, Updates compares pending packages with the local
   package database to clear installed updates without a network request.
 - Each package query accepts up to 1 MiB of output and 64 KiB of diagnostics.
@@ -70,7 +83,7 @@ to discard pending approvals. The shell reloads once after successful updates.
 - Results are cached in `~/.cache/omarchy-updatecheck/` (`system.tsv`,
   `plugins.tsv`), so they survive the shell reload a plugin update causes.
 - Failed checks appear in the flyout, bar tooltip and right-click notification.
-  A failed plugin fetch is listed separately from system check errors.
+  A failed plugin or theme fetch is listed separately from system check errors.
 - AUR packages that `omarchy-update` skips (such as `gcc14`) aren't listed,
   since installing would never update them.
 - When a kernel (including `linux-omarchy`) or kernel headers, systemd, glibc,

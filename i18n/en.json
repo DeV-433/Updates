@@ -41,10 +41,10 @@
   "plugins.count": "Plugins %1",
   "plugins.fetching": "Fetching %1 of %2…",
   "plugins.hide": {
-    "one": "%1 plugin with local changes · click to hide",
-    "other": "%1 plugins with local changes · click to hide"
+    "one": "%1 item with local changes · click to hide",
+    "other": "%1 items with local changes · click to hide"
   },
-  "plugins.incomplete": "Some plugins couldn't be checked",
+  "plugins.incomplete": "Some plugins or themes couldn't be checked",
   "plugins.install": {
     "one": "Review %1 plugin update",
     "other": "Review %1 plugin updates"
@@ -53,12 +53,12 @@
     "one": "Review %1 more plugin update",
     "other": "Review %1 more plugin updates"
   },
-  "plugins.progress": "Plugins %1/%2",
+  "plugins.progress": "Git %1/%2",
   "plugins.show": {
-    "one": "%1 plugin with local changes hidden · click to show",
-    "other": "%1 plugins with local changes hidden · click to show"
+    "one": "%1 item with local changes hidden · click to show",
+    "other": "%1 items with local changes hidden · click to show"
   },
-  "plugins.unavailable": "Plugin check unavailable · retry in a moment",
+  "plugins.unavailable": "Plugin and theme check unavailable · retry shortly",
   "plugins.unreachable": "Couldn't reach %1 · not shown",
   "quip.arch": "Arch users hate this one weird trick.",
   "quip.aur": "Even the AUR has nothing for you. Suspicious.",
@@ -94,7 +94,7 @@
     "other": "%1 updates"
   },
   "ui.all.caught.up": "All caught up",
-  "ui.arch.omarchy.aur.plugins": "Arch · Omarchy · AUR · Plugins",
+  "ui.arch.omarchy.aur.plugins": "Arch · Omarchy · AUR · Plugins · Themes",
   "ui.aur.check.failed": "AUR check failed",
   "ui.check": "Check",
   "ui.check.failed": "Check failed",
@@ -108,7 +108,7 @@
   "ui.install": "Install",
   "ui.install.failed": "Install failed",
   "ui.install.update": "Review plugin update",
-  "ui.installing.plugin.updates.progress": "Installing plugin updates…",
+  "ui.installing.plugin.updates.progress": "Installing updates…",
   "ui.installing.progress": "Installing…",
   "ui.local.changes.update.manually": "Local changes · update manually",
   "ui.local.commits.update.manually": "Local commits · update manually",
@@ -117,8 +117,8 @@
   "ui.nothing.new": "Nothing new",
   "ui.nothing.to.install": "Nothing to install",
   "ui.nothing.to.update": "Nothing to update",
-  "ui.plugins": "Plugins",
-  "ui.plugins.heading": "PLUGINS",
+  "ui.plugins": "Plugins & themes",
+  "ui.plugins.heading": "PLUGINS & THEMES",
   "ui.restart.needed.after.installing": "Restart needed after installing",
   "ui.retry.install": "Review plugin update",
   "ui.show.all": "Show all",
@@ -135,5 +135,16 @@
   "review.skip": "Skip",
   "review.install": "Install approved",
   "review.approve": "Approve",
-  "review.accept": "Approve & install"
+  "review.accept": "Approve & install",
+  "themes.name": "Theme · %1",
+  "themes.count": "Themes %1",
+  "themes.update": "Update theme %1",
+  "themes.install": {
+    "one": "Update %1 theme",
+    "other": "Update %1 themes"
+  },
+  "notice.themes": {
+    "one": "%1 theme update",
+    "other": "%1 theme updates"
+  }
 }

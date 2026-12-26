@@ -28,10 +28,11 @@ Panel {
   // Plugins with local commits or edits are hidden by default and not counted.
   readonly property int total: systemTotal + pluginTotal - pluginLocalCount
 
-  // ── Plugins ───────────────────────────────────────────────────────────
+  // ── Plugins and themes ───────────────────────────────────────────────────────────
   // State lives in a cache file written by backend/check-plugins and
   // backend/update-plugins, so it survives the plugin reload an update causes.
   property bool pluginChecking: false
+  // Both kinds share fetch progress, the run lock and the on-disk list.
   property var pluginUpdates: []
   property var pluginErrors: []
   property real pluginCheckedMs: 0
@@ -40,17 +41,21 @@ Panel {
   function canUpdate(p) { return p.status === "pending" || p.status === "failed" }
   // Single pass over pluginUpdates instead of three separate loops/filters.
   readonly property var pluginStats: {
-    var localCount = 0, updatable = [], busy = false
+    var localCount = 0, updatable = [], themes = [], themeCount = 0, busy = false
     for (var i = 0; i < pluginUpdates.length; i++) {
       var p = pluginUpdates[i]
-      if (isLocal(p)) localCount++
-      else if (canUpdate(p)) updatable.push(p)
+      if (isLocal(p)) { localCount++; continue }
+      if (p.theme) themeCount++
+      if (canUpdate(p)) (p.theme ? themes : updatable).push(p)
       else if (p.status === "updating") busy = true
     }
-    return { localCount: localCount, updatable: updatable, busy: busy }
+    return { themes: themes, themeCount: themeCount, localCount: localCount, updatable: updatable, busy: busy }
   }
   readonly property int pluginLocalCount: pluginStats.localCount
   readonly property var pluginUpdatable: pluginStats.updatable
+  readonly property var themeUpdatable: pluginStats.themes
+  readonly property int themeCount: pluginStats.themeCount
+  readonly property int visiblePluginCount: pluginTotal - pluginLocalCount - themeCount
   readonly property bool pluginBusy: pluginStats.busy
   readonly property string stateDir:
     (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-updatecheck"
@@ -121,16 +126,24 @@ Panel {
   }
   function installApproved(approvals) {
     reviewRows = []
+    startInstall(approvals, false)
+  }
+  function installThemes(rows) {
+    if (reviewing || pluginChecking) return
+    startInstall(rows, true)
+  }
+  function startInstall(approvals, themes) {
     // Match the exact approvals in one pass, even for large batches.
     var approved = Object.create(null), args = []
     for (var a of approvals) approved[a.id + "@" + a.target] = a.base
     var marked = pluginUpdates.map(function(p) {
       var key = p.id + "@" + p.target
-      if (!approved[key] || !canUpdate(p)) return p
+      if (!!p.theme !== themes || !approved[key] || !canUpdate(p)) return p
       args.push(key + "@" + approved[key])
       return Object.assign({}, p, { status: "updating" })
     })
     if (!args.length) return
+    if (themes) args.unshift("--themes")
     pluginUpdates = marked
     // Forget the last file contents so the next read replaces these optimistic
     // marks even if the script never touches the file.
@@ -166,15 +179,21 @@ Panel {
       if (f[0] === "checked" && f.length === 2) checkedAt = checkedTime(f[1])
       else if (f[0] === "error" && f.length >= 2)
         errs.push({ id: f[1].slice(0, 100), name: (f[2] || f[1]).slice(0, 80) })
-      else if (f[0] === "plugin" && (f.length !== 8 || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(f[7])))
-        pluginCheckFailed = true // Legacy or malformed cache. Require a fresh check.
-      else if (f[0] === "plugin"
-               && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(f[1]) && !f[1].includes("..")
+      else if (f[0] === "plugin" || f[0] === "theme") {
+        var theme = f[0] === "theme"
+        var hash = /^[0-9a-f]{40}([0-9a-f]{24})?$/
+        if (f.length !== (theme ? 9 : 8) || !hash.test(f[7]) || (theme && !hash.test(f[8]))) {
+          pluginCheckFailed = true
+          continue
+        }
+        if ((theme ? /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/.test(f[1])
+                   : /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(f[1]) && !f[1].includes(".."))
                && /^\d+$/.test(f[5])
                && (f[6] === "pending" || f[6] === "updating" || f[6] === "failed"
                    || f[6] === "blocked" || f[6] === "diverged"))
-        out.push({ id: f[1].slice(0, 100), name: f[2].slice(0, 80), from: f[3].slice(0, 40),
+          out.push({ theme: theme, base: f[8], id: f[1], name: f[2].slice(0, 80), from: f[3].slice(0, 40),
                    to: f[4].slice(0, 40), commits: Math.min(Number(f[5]) || 0, 99999), status: f[6], target: f[7] })
+      }
     }
     pluginUpdates = out
     pluginErrors = errs
@@ -354,7 +373,8 @@ Panel {
       var n = count(srcs[k])
       if (n > 0) parts.push(sourceLabel(srcs[k]) + " " + Commons.I18n.formatNumber(n))
     }
-    if (shownPlugins.length > 0) parts.push(strings.t("plugins.count").arg(Commons.I18n.formatNumber(shownPlugins.length)))
+    if (visiblePluginCount > 0) parts.push(strings.t("plugins.count").arg(Commons.I18n.formatNumber(visiblePluginCount)))
+    if (themeCount > 0) parts.push(strings.t("themes.count").arg(Commons.I18n.formatNumber(themeCount)))
     if (parts.length > 1) lines.push(parts.join("  ·  "))
     if (rebootNeeded) lines.push(strings.t("ui.restart.needed.after.installing"))
     if (archFailed || aurFailed) lines.push(strings.t("notice.failed").arg(archFailed ? "Arch" : "AUR"))
@@ -363,7 +383,8 @@ Panel {
 
     // One source: say which ("2 Omarchy updates"); several: the total.
     var headline = parts.length > 1 ? strings.tn("notice.available", total).arg(Commons.I18n.formatNumber(total))
-        : shownPlugins.length > 0 ? strings.tn("notice.plugins", total).arg(Commons.I18n.formatNumber(total))
+        : themeCount > 0 ? strings.tn("notice.themes", total).arg(Commons.I18n.formatNumber(total))
+        : visiblePluginCount > 0 ? strings.tn("notice.plugins", total).arg(Commons.I18n.formatNumber(total))
         : strings.tn("notice.source", total).arg(Commons.I18n.formatNumber(total)).arg(sourceLabel(updates[0].source))
     return { glyph: "\u{F03D5}", urgency: "low", install: systemTotal > 0, stack: true,
              headline: headline, body: lines.join("\n") }

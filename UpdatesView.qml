@@ -433,7 +433,7 @@ Column {
     for (var j = 0; j < items.length; j++) m[keyOf(items[j])] = items[j]
     return m
   }
-  function pluginKey(p) { return p.id }
+  function pluginKey(p) { return p.theme ? "theme:" + p.id : p.id }
   function syncPkgs() {
     var cur = modelKeys(pkgModel)
     pkgMap = rowMap(pkgMap, pkgModel, shown, pkgKey, cur)
@@ -1291,7 +1291,7 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           elide: Text.ElideRight
-          text: pluginRow.modelData.name
+          text: pluginRow.modelData.theme ? strings.t("themes.name").arg(pluginRow.modelData.name) : pluginRow.modelData.name
           color: pluginRow.stuck ? view.muted : view.fg
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -1363,13 +1363,18 @@ Column {
             // Not while plugins are being checked: the check would overwrite
             // the install's progress when it finishes.
             enabled: !pluginRow.stuck && !pluginSection.checking
-            iconText: pluginRow.st === "failed" ? "󰑐" : pluginRow.stuck ? "󰀪" : "󰈈"
+            iconText: pluginRow.st === "failed" ? "󰑐" : pluginRow.stuck ? "󰀪" : pluginRow.modelData.theme ? "󰇚" : "󰈈"
             foreground: pluginRow.st === "pending" ? view.fg : pluginRow.tint
             hoverColor: pluginRow.tint
-            tooltipText: pluginRow.st === "failed" ? strings.t("ui.retry.install")
+            tooltipText: pluginRow.modelData.theme ? strings.t("themes.update").arg(pluginRow.modelData.name)
+              : pluginRow.st === "failed" ? strings.t("ui.retry.install")
               : pluginRow.modelData.commits > 0 ? strings.tn("plugins.commits", pluginRow.modelData.commits).arg(Commons.I18n.formatNumber(pluginRow.modelData.commits))
               : strings.t("ui.install.update")
-            onClicked: if (view.ctl) view.ctl.reviewPlugins([pluginRow.modelData])
+            onClicked: {
+              if (!view.ctl) return
+              if (pluginRow.modelData.theme) view.ctl.installThemes([pluginRow.modelData])
+              else view.ctl.reviewPlugins([pluginRow.modelData])
+            }
           }
 
           Text {
@@ -1401,7 +1406,7 @@ Column {
 
   Button {
     width: parent.width
-    visible: pluginSection.n > 0
+    visible: !!view.ctl && view.ctl.visiblePluginCount > 0
     enabled: !!view.ctl && view.ctl.pluginUpdatable.length > 0 && !view.ctl.pluginChecking
     bordered: true
     // Spins only when everything left is installing; otherwise it offers the rest.
@@ -1414,5 +1419,18 @@ Column {
       : view.ctl.pluginBusy ? strings.tn("plugins.more", remaining).arg(Commons.I18n.formatNumber(remaining))
       : strings.tn("plugins.install", remaining).arg(Commons.I18n.formatNumber(remaining))
     onClicked: if (view.ctl) view.ctl.reviewPlugins(view.ctl.pluginUpdatable)
+  }
+
+  Button {
+    width: parent.width
+    readonly property int remaining: view.ctl ? view.ctl.themeUpdatable.length : 0
+    visible: !!view.ctl && view.ctl.themeCount > 0
+    enabled: remaining > 0 && !pluginSection.checking
+    bordered: true
+    iconText: remaining ? "󰇚" : "󰓦"
+    iconSpinning: remaining === 0 && view.live
+    text: remaining ? strings.tn("themes.install", remaining).arg(Commons.I18n.formatNumber(remaining))
+                    : strings.t("ui.installing.progress")
+    onClicked: if (view.ctl) view.ctl.installThemes(view.ctl.themeUpdatable)
   }
 }
