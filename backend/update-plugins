@@ -136,10 +136,9 @@ for approval in "${claimed[@]}"; do
   target=${key#*@}
   dir="$CHECKOUTS_DIR/$id"
   [[ -d $dir/.git ]] || { fail; continue; }
-  fetched=$(fetch_tip "$dir" "$kind" 60) || { fail; continue; }
+  fetch_revisions "$dir" "$kind" 60 head fetched || { fail; continue; }
   # Never substitute a newer tip, even if its manifest version is identical.
   [[ $fetched == "$target" ]] || { stale+=("$id"); fail; continue; }
-  head=$(bounded 10 git -C "$dir" rev-parse --verify HEAD) || { fail; continue; }
   [[ $head == "$base" && $base != "$target" ]] || { stale+=("$id"); fail; continue; }
   bounded 10 git -C "$dir" merge-base --is-ancestor "$head" "$target" || { fail diverged; continue; }
   # The checkout may have changed since the last check.

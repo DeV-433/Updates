@@ -345,3 +345,19 @@ backend/update-plugins --themes "example@$(git -C "$repo" rev-parse HEAD)@$theme
 grep -Fx white "$theme/colors.toml"
 if grep -q '^theme' "$tmp/cache/omarchy-updatecheck/plugins.tsv"; then exit 1; fi
 grep -q $'^error\texample\t' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
+
+# A clean theme needs no history walk, even with other local branches.
+git -C "$theme" branch aaa
+git -C "$theme" branch zzz
+stub git '
+if [[ $* == *"/themes/"*" rev-list "* ]]; then touch "$HOME/walked"; fi
+exec "$REAL_GIT" "$@"'
+backend/check-plugins >"$tmp/result"
+rm "$tmp/bin/git"
+[[ ! -e $HOME/walked ]]
+if grep -Eq $'^theme\t|^error\t.*\ttheme$' "$tmp/result"; then exit 1; fi
+
+# Detached HEAD must not pick up another branch's tracking information.
+git -C "$theme" switch -q --detach
+backend/check-plugins >"$tmp/result"
+grep -Fx $'error\texample\texample\ttheme' "$tmp/result"

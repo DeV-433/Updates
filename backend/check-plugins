@@ -68,14 +68,16 @@ check_one() {
   # in every repo at once is wasted CPU. One rev-list gives both counts:
   # ahead > 0 with behind > 0 means local commits can't be fast-forwarded.
   export GIT_NO_LAZY_FETCH=1
-  if ! target=$(fetch_tip "$dir" "$kind" 30 2>/dev/null) ||
-     ! read -r ahead behind < <(timeout -k 5 10 git -C "$dir" rev-list --left-right --count "HEAD...$target" 2>/dev/null); then
+  check_error() {
     manifest
     clean_into c_name "${name:-$id}" 80
     printf 'error\t%s\t%s\t%s\n' "$id" "$c_name" "$kind"
-    return
-  fi
-  (( behind > 0 )) || return
+  }
+  fetch_revisions "$dir" "$kind" 30 base target 2>/dev/null || { check_error; return; }
+  [[ $base != "$target" ]] || return 0
+  read -r ahead behind < <(bounded 10 git -C "$dir" rev-list --left-right --count "$base...$target" 2>/dev/null) ||
+    { check_error; return; }
+  (( behind > 0 )) || return 0
 
   # Compare the full incoming change. Only suppress a confirmed empty diff
   # outside documentation and marketplace art. Keep runtime assets visible.
@@ -96,10 +98,6 @@ check_one() {
   fi
 
   if [[ $kind == theme ]]; then
-    if ! base=$(bounded 10 git -C "$dir" rev-parse --verify HEAD 2>/dev/null); then
-      printf 'error\t%s\t%s\ttheme\n' "$id" "$id"
-      return
-    fi
     printf 'theme\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$id" "${base:0:7}" "${target:0:7}" "$behind" "$status" "$target" "$base"
     return
   fi
