@@ -110,7 +110,10 @@
   "review.install": "Install approved",
   "review.approve": "Approve",
   "review.accept": "Approve & install",
-  "themes.update": "Update theme %1",
+  "themes.update": {
+    "one": "Update %1 · %2 new commit",
+    "other": "Update %1 · %2 new commits"
+  },
   "themes.install": "Update themes",
   "plugins.available": "Plugin updates",
   "themes.available": "Theme updates",

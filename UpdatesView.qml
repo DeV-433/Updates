@@ -1295,28 +1295,15 @@ Column {
           width: pluginRow.st === "pending" ? pendingDetail.implicitWidth : statusDetail.implicitWidth
           height: Math.max(pendingDetail.implicitHeight, statusDetail.implicitHeight)
 
-          Row {
+          VersionPair {
             id: pendingDetail
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             visible: pluginRow.st === "pending"
-            spacing: Style.space(8)
-            VersionPair {
-              anchors.verticalCenter: parent.verticalCenter
-              maxWidth: pluginRow.width * 0.46
-              from: pluginRow.modelData.from
-              to: pluginRow.modelData.to
-              tint: pluginRow.tint
-            }
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              visible: pluginRow.modelData.commits > 0
-              textFormat: Text.PlainText
-              text: "+" + Commons.I18n.formatNumber(pluginRow.modelData.commits)
-              color: view.muted
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
+            maxWidth: pluginRow.width * 0.5
+            from: pluginRow.modelData.from
+            to: pluginRow.modelData.to
+            tint: view.fg
           }
           Text {
             id: statusDetail
@@ -1355,7 +1342,8 @@ Column {
             iconText: pluginRow.st === "failed" ? "󰑐" : pluginRow.stuck ? "󰀪" : pluginRow.modelData.theme ? "󰇚" : "󰈈"
             foreground: pluginRow.st === "pending" ? view.fg : pluginRow.tint
             hoverColor: pluginRow.tint
-            tooltipText: pluginRow.modelData.theme ? strings.t("themes.update").arg(pluginRow.modelData.name)
+            tooltipText: pluginRow.modelData.theme
+              ? strings.tn("themes.update", pluginRow.modelData.commits).arg(pluginRow.modelData.name).arg(Commons.I18n.formatNumber(pluginRow.modelData.commits))
               : pluginRow.st === "failed" ? strings.t("ui.retry.install")
               : pluginRow.modelData.commits > 0 ? strings.tn("plugins.commits", pluginRow.modelData.commits).arg(Commons.I18n.formatNumber(pluginRow.modelData.commits))
               : strings.t("ui.install.update")
@@ -1393,31 +1381,44 @@ Column {
     ScrollFade { flick: pluginList; atTop: true }
   }
 
-  Button {
+  Flow {
+    id: actions
     width: parent.width
-    visible: !!view.ctl && view.ctl.visiblePluginCount > 0
-    enabled: !!view.ctl && view.ctl.pluginUpdatable.length > 0 && !view.ctl.pluginChecking
-    bordered: true
-    // Spins only when everything left is installing; otherwise it offers the rest.
-    readonly property bool allBusy: !!view.ctl && view.ctl.pluginBusy && view.ctl.pluginUpdatable.length === 0
-    iconText: allBusy ? "󰓦" : "󰈈"
-    iconSpinning: allBusy && view.live
-    text: !view.ctl ? ""
-      : allBusy ? strings.t("ui.installing.plugin.updates.progress")
-      : strings.t("plugins.install")
-    onClicked: if (view.ctl) view.ctl.reviewPlugins(view.ctl.pluginUpdatable)
-  }
+    spacing: Style.space(8)
+    visible: !!view.ctl && (view.ctl.visiblePluginCount > 0 || view.ctl.themeCount > 0)
+    // Keep full translated labels on narrow screens and at larger font sizes.
+    readonly property real half: Math.floor((width - spacing) / 2)
+    readonly property real buttonWidth: view.ctl && view.ctl.visiblePluginCount && view.ctl.themeCount
+      && Math.max(reviewButton.implicitWidth, themeButton.implicitWidth) <= half ? half : width
 
-  Button {
-    width: parent.width
-    readonly property int remaining: view.ctl ? view.ctl.themeUpdatable.length : 0
-    visible: !!view.ctl && view.ctl.themeCount > 0
-    enabled: remaining > 0 && !pluginSection.checking
-    bordered: true
-    iconText: remaining ? "󰇚" : "󰓦"
-    iconSpinning: remaining === 0 && view.live
-    text: remaining ? strings.t("themes.install")
-                    : strings.t("ui.installing.progress")
-    onClicked: if (view.ctl) view.ctl.installThemes(view.ctl.themeUpdatable)
+    Button {
+      id: reviewButton
+      width: actions.buttonWidth
+      visible: !!view.ctl && view.ctl.visiblePluginCount > 0
+      enabled: !!view.ctl && view.ctl.pluginUpdatable.length > 0 && !view.ctl.pluginChecking
+      bordered: true
+      // Spins only when everything left is installing; otherwise it offers the rest.
+      readonly property bool allBusy: !!view.ctl && view.ctl.pluginBusy && view.ctl.pluginUpdatable.length === 0
+      iconText: allBusy ? "󰓦" : "󰈈"
+      iconSpinning: allBusy && view.live
+      text: !view.ctl ? ""
+        : allBusy ? strings.t("ui.installing.plugin.updates.progress")
+        : strings.t("plugins.install")
+      onClicked: if (view.ctl) view.ctl.reviewPlugins(view.ctl.pluginUpdatable)
+    }
+
+    Button {
+      id: themeButton
+      width: actions.buttonWidth
+      readonly property int remaining: view.ctl ? view.ctl.themeUpdatable.length : 0
+      visible: !!view.ctl && view.ctl.themeCount > 0
+      enabled: remaining > 0 && !pluginSection.checking
+      bordered: true
+      iconText: remaining ? "󰇚" : "󰓦"
+      iconSpinning: remaining === 0 && view.live
+      text: remaining ? strings.t("themes.install")
+                      : strings.t("ui.installing.progress")
+      onClicked: if (view.ctl) view.ctl.installThemes(view.ctl.themeUpdatable)
+    }
   }
 }

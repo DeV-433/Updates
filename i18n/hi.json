@@ -110,7 +110,10 @@
   "review.install": "स्वीकृत अपडेट इंस्टॉल करें",
   "review.approve": "स्वीकार करें",
   "review.accept": "स्वीकार और इंस्टॉल करें",
-  "themes.update": "%1 थीम अपडेट करें",
+  "themes.update": {
+    "one": "%1 अपडेट करें · %2 नए कमिट",
+    "other": "%1 अपडेट करें · %2 नए कमिट"
+  },
   "themes.install": "थीम अपडेट करें",
   "plugins.available": "प्लगइन अपडेट",
   "themes.available": "थीम अपडेट",
