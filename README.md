@@ -1,10 +1,11 @@
 # Updates
 
-Check Arch, Omarchy, AUR, shell plugin, and theme updates from one Omarchy bar flyout.
-Launch the system updater, review plugin diffs, or update Git-managed themes.
+Check for system, plugin, and theme updates from the Omarchy bar. Launch the
+system updater, review plugin changes line by line, or update a theme directly
+from the flyout.
 
 <p align="center">
-  <img src="preview.png" width="100%" alt="Updates flyout showing four pending system updates and one Clock plugin update ready for review.">
+  <img src="preview.png" width="100%" alt="Updates flyout with a reboot reminder, four system packages, the Clock plugin, and the harbor and issue-zero themes. Plugin review and theme update buttons sit side by side.">
 </p>
 
 [Watch the animated preview](preview.gif) · [Omarchy Plugin Marketplace](https://omarchyplugins.com/plugin.html?id=io.github.devanshu.updatecheck)
@@ -15,24 +16,52 @@ Launch the system updater, review plugin diffs, or update Git-managed themes.
 omarchy plugin add https://github.com/DeV-433/Updates
 ```
 
-When asked, choose to enable it and pick where it goes on the bar (it defaults
-to `right`).
+Enable **Updates** when prompted and choose a position on the bar. The default
+is the right side.
 
 ## Check for updates
 
-Click the layers icon and press **Check** or `R`. Right-click the icon to check
-without opening the flyout and get a notification when the check finishes.
+Click the layers icon, then select **Check** or press `R`. System, plugin, and
+theme checks run in parallel. You can browse packages as soon as the system
+check finishes, even while plugins and themes are still being checked.
+
+Right-click the bar icon to check in the background. You’ll get one notification
+when all three checks finish. Hover over the icon for package counts and
+plugin or theme availability.
 
 The three layers represent Arch (bottom), Omarchy (middle), and AUR (top).
-Each layer pulses during its check and turns solid if updates are available.
-A dot marks pending plugin or theme updates and pulses during installation. Hover over
-the icon for package counts and plugin or theme availability.
+Each layer pulses during its check and turns solid when updates are available.
+A dot marks pending plugin or theme updates and pulses during installation.
 
 ### System packages
 
-Use the source breakdown or press `1` for Omarchy, `2` for Arch, `3` for AUR,
-or `0` for all packages. Filters only change the list. **Install N system
-updates** runs the full `omarchy-update` command in a floating terminal.
+Select a source in the breakdown or use the keyboard to filter the list.
+
+| Key | Show |
+| --- | --- |
+| `1` | Omarchy |
+| `2` | Arch |
+| `3` | AUR |
+| `0` | All packages |
+
+Filters only change what you see. The install button always runs the full
+`omarchy-update` command in a floating terminal. A restart icon marks packages
+that need a reboot after installation.
+
+### Reading the plugin and theme list
+
+**Plugins** is on the left and **Themes** is on the right. The headings stay
+neutral. A shared tick in the center means both sources are up to date (green)
+or both have updates (cyan). When only one has updates, a download icon marks
+that side and a tick marks the other.
+
+The name colors follow your Omarchy palette. In the preview, plugin names are
+cyan and theme names are lavender. The eye on a row opens a plugin review.
+The download icon on a row installs a theme. Hover over either action to see
+the incoming commit count.
+
+The eye beside the **Plugins** heading reveals plugins and themes with tracked
+edits or diverging commits. Update these manually.
 
 ### Shell plugins
 
@@ -40,7 +69,7 @@ Select the eye icon on a plugin row to review its Git diff. Click a file
 heading to collapse or expand it. **Approve & install** applies the displayed
 revision. Plugins run with your user permissions, so only approve code you trust.
 
-For multiple plugins, choose **Review plugin updates**. Approve or skip each
+To review a batch, choose **Review plugin updates**. Approve or skip each
 one, then select **Install approved**. Cancel, press `Esc`, or close the flyout
 to discard pending approvals. The shell reloads once after successful updates.
 
@@ -49,31 +78,21 @@ to discard pending approvals. The shell reloads once after successful updates.
 - Every changed file must show a text diff. If Git reports only a summary
   for any file, including a binary asset, permission change, or empty file,
   or if the patch exceeds 256 KiB, review and update that plugin manually.
-- The eye icon beside **PLUGINS** reveals plugins with tracked edits or
-  diverging local commits. Update those by hand.
 
 ### Themes
 
-Plugins and Themes share a centered tick when both are current (green) or
-both have updates (cyan). When only one has updates, a download icon marks
-that side and a tick marks the other.
+Click the download icon beside a theme to install the displayed revision
+immediately. **Update themes** installs all eligible theme updates. Theme
+installs skip the plugin review step. Re-select an updated theme to apply
+its changes to the desktop.
 
-Click the download icon on a **Theme** row to
-install that revision, or choose **Update themes** to install all eligible
-theme updates. These actions install directly, without the plugin diff review.
-Re-select an updated theme to apply its changes to the desktop.
-
-Updates checks user-installed Git clones in `~/.config/omarchy/themes/` on
-their configured upstream branches. It skips symlinked themes and linked
-worktrees. Stock themes come with Omarchy. The eye icon reveals themes with
-tracked edits or diverging commits. Updates only fast-forwards clean checkouts.
-If either commit changed since the check, run **Check** again.
+Updates follows the configured upstream branch of each Git clone in
+`~/.config/omarchy/themes/`. It skips symlinks and linked worktrees. Stock
+themes come with Omarchy. Only clean checkouts can fast-forward. If the local
+or upstream revision has changed, run **Check** again.
 
 ## How checks work
 
-- System, plugin and theme checks run in parallel. Each section shows its
-  result as soon as it finishes. The right-click notification summarizes
-  all three when the last check finishes.
 - There’s no scheduled polling. Opening the flyout also triggers a check if
   pacman’s log has changed since the last check. A check runs
   `git fetch` in each Git-managed plugin and theme directory.
