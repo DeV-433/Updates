@@ -77,6 +77,9 @@ Panel {
   property int pluginFetchDone: 0
   property int sysScanned: 0
   property int pluginScanned: 0
+  property string readyGroup: ""
+  readonly property bool pluginsChecking: pluginChecking && readyGroup !== "plugin"
+  readonly property bool themesChecking: pluginChecking && readyGroup !== "theme"
   // Scan only complete lines appended since the last chunk without allocating
   // wrapper objects or splitting the whole buffer.
   function scanSystemProgress(t) {
@@ -96,6 +99,11 @@ Panel {
         var n = parseInt(line.slice(6), 10)
         pluginFetchTotal = isNaN(n) ? 0 : Math.min(n, 1000)
         if (pluginFetchDone > pluginFetchTotal) pluginFetchDone = pluginFetchTotal
+      } else if (line === "ready\tplugin" || line === "ready\ttheme") {
+        // Parse only complete rows. Keep the persistent cache atomic until both finish.
+        var rows = t.slice(0, pos).split("\n").filter(l => l.startsWith("partial\t"))
+        parsePlugins(rows.map(l => l.slice(8)).join("\n"), true)
+        readyGroup = line.slice(6)
       } else if (line.indexOf("done\t") === 0) {
         pluginFetchDone = Math.min(pluginFetchDone + 1, pluginFetchTotal > 0 ? pluginFetchTotal : 1000)
       }
@@ -109,6 +117,7 @@ Panel {
     pluginFetchTotal = 0
     pluginFetchDone = 0
     pluginScanned = 0
+    readyGroup = ""
     pluginExit = null
     pluginOutput = null
     pluginChecking = true
@@ -160,7 +169,7 @@ Panel {
     return Number.isSafeInteger(ms) && ms > 0 && ms <= Date.now() + 60000 ? ms : 0
   }
 
-  function parsePlugins(raw) {
+  function parsePlugins(raw, partial = false) {
     raw = String(raw)
     if (raw.length > 524288) {
       pluginStateRaw = ""
@@ -170,15 +179,15 @@ Panel {
       pluginCheckFailed = true
       return
     }
-    if (raw === pluginStateRaw) return
-    pluginStateRaw = raw
+    if (!partial && raw === pluginStateRaw) return
+    pluginStateRaw = partial ? "\u0000" : raw
     var out = [], errs = [], checkedAt = 0
     var lines = String(raw).split("\n")
     for (var i = 0; i < lines.length && out.length + errs.length < 500; i++) {
       var f = lines[i].split("\t")
       if (f[0] === "checked" && f.length === 2) checkedAt = checkedTime(f[1])
       else if (f[0] === "error" && f.length >= 2)
-        errs.push({ id: f[1].slice(0, 100), name: (f[2] || f[1]).slice(0, 80) })
+        errs.push({ theme: f[3] === "theme", id: f[1].slice(0, 100), name: (f[2] || f[1]).slice(0, 80) })
       else if (f[0] === "plugin" || f[0] === "theme") {
         var theme = f[0] === "theme"
         var hash = /^[0-9a-f]{40}([0-9a-f]{24})?$/
@@ -197,6 +206,7 @@ Panel {
     }
     pluginUpdates = out
     pluginErrors = errs
+    if (partial) return
     pluginCheckedMs = checkedAt
     nowMs = Date.now()
     // An "updating" left behind by an update that died would block the

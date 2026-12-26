@@ -12,7 +12,12 @@ sed -i -e 's/path: root\.\(plugin\|system\)StatePath/path: ""/' \
   -e '/property int notifyId/a\  property var captured: []' "$tmp/Panel.qml"
 mkdir "$tmp/backend"
 printf '%s\n' '#!/bin/bash' "printf 'done\\tarch\\ndone\\taur\\n'" >"$tmp/backend/check-updates"
-printf '%s\n' '#!/bin/bash' "printf 'total\\t0\\nchecked\\t5\\n'" >"$tmp/backend/check-plugins"
+cat >"$tmp/backend/check-plugins" <<'STUB'
+#!/bin/bash
+printf 'total\t2\npartial\ttheme\tdemo\tdemo\t123\t456\t1\tpending\t%040d\t%040d\nready\ttheme\n' 1 2
+sleep 0.25
+printf 'checked\t5\n'
+STUB
 cat >"$tmp/backend/review-plugin" <<'STUB'
 #!/bin/bash
 if [[ $1 == broken ]]; then
@@ -112,11 +117,22 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
       throw Error("Untrusted diagnostic was not isolated as plain text")
     p.captured = []
     p.checkAndNotify()
+    midway.restart()
     verify.restart()
   })
   Timer {
+    id: midway
+    interval: 130
+    onTriggered: {
+      var p = root.panel
+      if (p.checking || !p.pluginsChecking || p.themesChecking || !p.themeCount || p.captured.length
+          || !root.tooltip().includes(strings.t("system.clean")) || !root.tooltip().includes(strings.t("themes.available")))
+        throw Error("Finished sources were not displayed independently")
+    }
+  }
+  Timer {
     id: verify
-    interval: 350
+    interval: 450
     onTriggered: {
       var p = root.panel
       if (root.checking || p.incomplete || p.errorMessage || !p.captured.length)

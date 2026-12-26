@@ -32,7 +32,16 @@ BarWidget {
   }
 
   function tooltip() {
-    if (checking) return strings.t("ui.checking.for.updates.progress")
+    if (checking) {
+      var live = []
+      if (!panel.checking) live.push(panel.errorMessage ? strings.t("tooltip.failed")
+        : panel.systemTotal ? strings.tn("tooltip.updates", panel.systemTotal).arg(Commons.I18n.formatNumber(panel.systemTotal))
+        : strings.t("system.clean"))
+      if (!panel.pluginsChecking && panel.visiblePluginCount) live.push(strings.t("plugins.available"))
+      if (!panel.themesChecking && panel.themeCount) live.push(strings.t("themes.available"))
+      live.push(strings.t("ui.checking.for.updates.progress"))
+      return live.join(" · ")
+    }
     if (installing) return strings.t("ui.installing.plugin.updates.progress")
     if (panel && panel.errorMessage) return strings.t("tooltip.failed")
     if (total === 0 && panel && panel.incomplete) return strings.t("tooltip.incomplete")

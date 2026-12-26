@@ -71,6 +71,9 @@ If either commit changed since the check, run **Check** again.
 
 ## How checks work
 
+- System, plugin and theme checks run in parallel. Each section shows its
+  result as soon as it finishes. The right-click notification summarizes
+  all three when the last check finishes.
 - There’s no scheduled polling. Opening the flyout also triggers a check if
   pacman’s log has changed since the last check. A check runs
   `git fetch` in each Git-managed plugin and theme directory.

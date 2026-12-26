@@ -1101,12 +1101,16 @@ Column {
     onHiddenChanged: if (hidden === 0) view.showLocal = false
     readonly property bool checking: !!view.ctl && view.ctl.pluginChecking
     readonly property bool failed: !!view.ctl && view.ctl.pluginsIncomplete
-    function status(pending) {
-      return checking ? "checking" : failed ? "failed"
-        : pending ? "pending" : view.ctl && view.ctl.pluginCheckedMs ? "clean" : "idle"
+    function status(theme) {
+      const ctl = view.ctl
+      if (!ctl) return "idle"
+      if (theme ? ctl.themesChecking : ctl.pluginsChecking) return "checking"
+      if ((!checking && ctl.pluginCheckFailed) || ctl.pluginErrors.some(e => e.theme === theme)) return "failed"
+      if (theme ? ctl.themeCount : ctl.visiblePluginCount) return "pending"
+      return checking || ctl.pluginCheckedMs ? "clean" : "idle"
     }
-    readonly property string plugins: status(view.ctl && view.ctl.visiblePluginCount > 0)
-    readonly property string themes: status(view.ctl && view.ctl.themeCount > 0)
+    readonly property string plugins: status(false)
+    readonly property string themes: status(true)
     readonly property bool split: plugins !== themes
     width: parent.width
     height: Math.max(pluginHeader.implicitHeight, hiddenToggle.implicitHeight)
@@ -1190,7 +1194,7 @@ Column {
 
   // Plugins that could not be fetched.
   NoticeLine {
-    visible: pluginSection.failed && !pluginSection.checking
+    visible: pluginSection.failed && (!pluginSection.checking || !!view.ctl.readyGroup)
     message: view.ctl && view.ctl.pluginCheckFailed ? strings.t("plugins.unavailable")
       : view.ctl ? strings.t("plugins.unreachable").arg(view.ctl.pluginErrors.map(function(e) { return e.name }).join(", ")) : ""
     tone: view.danger
@@ -1209,7 +1213,7 @@ Column {
       id: pluginList
       // Older results stay visible but dimmed while they're being refreshed.
       // (On the list, not its box: the column's transitions animate the box's opacity.)
-      opacity: pluginSection.checking ? 0.45 : 1
+      opacity: pluginSection.checking && !view.ctl.readyGroup ? 0.45 : 1
       Behavior on opacity { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
       x: Style.space(4)
       y: Style.space(4)

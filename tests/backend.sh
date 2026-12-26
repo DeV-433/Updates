@@ -308,7 +308,23 @@ touch "${theme%/*}/manual/.git"
 theme_base=$(git -C "$theme" rev-parse HEAD)
 tip=$(git -C "$repo" rev-parse custom)
 pin="example@$tip@$theme_base"
+# Hold plugin fetches until the theme result reaches stdout. A serial
+# checker would have to time out before it could emit that result.
+export REAL_GIT=$(command -v git)
+stub git '
+if [[ $* == *"/plugins/"*" fetch "* ]]; then
+  for ((i=0; i<100; i++)); do
+    if grep -q "^ready.*theme" "$HOME/result"; then break; fi
+    sleep 0.02
+  done
+  (( i < 100 )) || touch "$HOME/serial"
+fi
+exec "$REAL_GIT" "$@"'
 backend/check-plugins >"$tmp/result"
+rm "$tmp/bin/git"
+[[ ! -e $HOME/serial ]]
+grep -Fx $'ready\ttheme' "$tmp/result"
+grep -q $'^partial\ttheme\texample\t' "$tmp/result"
 grep -Fx $'total\t3' "$tmp/result"
 grep -Fx $'theme\texample\texample\t'"${theme_base:0:7}"$'\t'"${tip:0:7}"$'\t1\tpending\t'"$tip"$'\t'"$theme_base" "$tmp/result"
 echo edited >"$theme/colors.toml"
