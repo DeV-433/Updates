@@ -50,10 +50,10 @@ that need a reboot after installation.
 
 ### Reading the plugin and theme list
 
-**Plugins** is on the left and **Themes** is on the right. The headings stay
-neutral. A shared tick in the center means both sources are up to date (green)
-or both have updates (cyan). When only one has updates, a download icon marks
-that side and a tick marks the other.
+**Plugins** is on the left and **Themes** is on the right. When only one
+source has updates, a download icon marks that side and a tick marks the
+other. When both are up to date or both have updates, the space between
+the headings stays clear.
 
 The name colors follow your Omarchy palette. In the preview, plugin names are
 cyan and theme names are lavender. The eye on a row opens a plugin review.

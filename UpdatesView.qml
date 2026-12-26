@@ -1096,7 +1096,7 @@ Column {
     anchors.verticalCenter: parent.verticalCenter
     textFormat: Text.PlainText
     text: status === "checking" ? "󰓦" : status === "failed" ? "󰀪"
-      : status === "idle" ? "󰐱" : status === "pending" && pluginSection.split ? "󰇚" : "󰗡"
+      : status === "idle" ? "󰐱" : status === "pending" ? "󰇚" : "󰗡"
     color: status === "checking" || status === "pending" ? view.pluginTint
       : status === "failed" ? view.warn
       : status === "clean" && view.ctl ? view.ctl.paletteColor("green", Commons.Color.accent) : view.muted
@@ -1144,7 +1144,7 @@ Column {
     }
     SourceStatus {
       anchors.horizontalCenter: parent.horizontalCenter
-      visible: !pluginSection.split
+      visible: !pluginSection.split && status !== "clean" && status !== "pending"
       status: pluginSection.plugins
     }
     SourceStatus {
