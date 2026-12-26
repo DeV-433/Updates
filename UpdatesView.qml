@@ -1062,87 +1062,91 @@ Column {
     PanelSeparator { anchors.bottom: parent.bottom; foreground: view.fg }
   }
 
+  component SourceHeading: Text {
+    required property string status
+    anchors.verticalCenter: parent.verticalCenter
+    textFormat: Text.PlainText
+    color: status === "pending" ? view.pluginTint : view.muted
+    font.family: Style.font.family
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    font.letterSpacing: Style.space(1.5)
+  }
+
+  component SourceStatus: Text {
+    id: glyph
+    required property string status
+    anchors.verticalCenter: parent.verticalCenter
+    textFormat: Text.PlainText
+    text: status === "checking" ? "󰓦" : status === "failed" ? "󰀪"
+      : status === "idle" ? "󰐱" : status === "pending" && pluginSection.split ? "󰇚" : "󰗡"
+    color: status === "checking" || status === "pending" ? view.pluginTint
+      : status === "failed" ? view.warn
+      : status === "clean" && view.ctl ? view.ctl.paletteColor("green", Commons.Color.accent) : view.muted
+    font.family: Style.font.family
+    font.pixelSize: Style.font.caption
+    RotationAnimator on rotation {
+      running: glyph.visible && glyph.status === "checking" && view.live && !Style.reduceMotion
+      from: 0; to: 360
+      duration: Style.duration(1400)
+      easing.type: Easing.Linear
+      loops: Animation.Infinite
+      onRunningChanged: if (!running) glyph.rotation = 0
+    }
+  }
+
   Item {
     id: pluginSection
-    readonly property int n: view.ctl ? view.ctl.pluginTotal - view.ctl.pluginLocalCount : 0
     readonly property int hidden: view.ctl ? view.ctl.pluginLocalCount : 0
     onHiddenChanged: if (hidden === 0) view.showLocal = false
-    readonly property bool checking: view.ctl ? view.ctl.pluginChecking : false
+    readonly property bool checking: !!view.ctl && view.ctl.pluginChecking
     readonly property bool failed: !!view.ctl && view.ctl.pluginsIncomplete
-    readonly property bool checked: view.ctl ? view.ctl.pluginCheckedMs > 0 : false
+    function status(pending) {
+      return checking ? "checking" : failed ? "failed"
+        : pending ? "pending" : view.ctl && view.ctl.pluginCheckedMs ? "clean" : "idle"
+    }
+    readonly property string plugins: status(view.ctl && view.ctl.visiblePluginCount > 0)
+    readonly property string themes: status(view.ctl && view.ctl.themeCount > 0)
+    readonly property bool split: plugins !== themes
     width: parent.width
     height: Math.max(pluginHeader.implicitHeight, hiddenToggle.implicitHeight)
 
-    Row {
+    SourceHeading {
       id: pluginHeader
       anchors.left: parent.left
-      anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(8)
-
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText
-        text: strings.t("ui.plugins.heading")
-        color: view.muted
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        font.bold: true
-        font.letterSpacing: Style.space(1.5)
-      }
-
+      text: strings.t("ui.plugins.heading")
+      status: pluginSection.plugins
     }
-
-    // Status when there is nothing to list, or while fetching. Up to date
-    // is just the tick.
-    Row {
-      anchors.right: hiddenToggle.visible ? hiddenToggle.left : parent.right
-      anchors.rightMargin: hiddenToggle.visible ? Style.space(4) : Style.space(8)
-      anchors.verticalCenter: parent.verticalCenter
-      visible: pluginSection.checking || pluginSection.n === 0
-      // Keep the spinner at the outside edge as the fetch count changes.
-      layoutDirection: Qt.RightToLeft
-      spacing: Style.space(6)
-      Text {
-        id: pluginGlyph
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText
-        text: pluginSection.checking ? "󰓦" : pluginSection.failed ? "󰀪" : pluginSection.checked ? "󰗡" : "󰐱"
-        color: pluginSection.checking ? view.pluginTint
-          : pluginSection.failed ? view.warn
-          : pluginSection.checked ? (view.ctl ? view.ctl.paletteColor("green", Commons.Color.accent) : Commons.Color.accent)
-          : view.muted
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        RotationAnimator on rotation {
-          running: pluginSection.checking && view.live && !Style.reduceMotion
-          from: 0; to: 360
-          duration: Style.duration(1400)
-          easing.type: Easing.Linear
-          loops: Animation.Infinite
-          onRunningChanged: if (!running) pluginGlyph.rotation = 0
-        }
-      }
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: pluginSection.checking || !pluginSection.checked || pluginSection.hidden > 0
-        textFormat: Text.PlainText
-        text: pluginSection.checking
-          ? strings.t("ui.fetching.progress")
-          : pluginSection.failed ? strings.t("ui.check.incomplete")
-          : pluginSection.checked ? strings.t("ui.nothing.to.install")
-          : strings.t("ui.not.checked.yet")
-        color: view.muted
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-      }
+    SourceHeading {
+      id: themeHeader
+      anchors.right: parent.right
+      text: strings.t("ui.themes.heading")
+      status: pluginSection.themes
+    }
+    SourceStatus {
+      anchors.horizontalCenter: parent.horizontalCenter
+      visible: !pluginSection.split
+      status: pluginSection.plugins
+    }
+    SourceStatus {
+      id: pluginStatus
+      anchors.left: pluginHeader.right
+      anchors.leftMargin: Style.space(8)
+      visible: pluginSection.split
+      status: pluginSection.plugins
+    }
+    SourceStatus {
+      anchors.right: themeHeader.left
+      anchors.rightMargin: Style.space(8)
+      visible: pluginSection.split
+      status: pluginSection.themes
     }
 
     // Reveals plugins with local changes, which can't be fast-forwarded.
     PanelActionButton {
       id: hiddenToggle
-      anchors.right: parent.right
-      // Line up with the rows' install buttons (list inset + row margin).
-      anchors.rightMargin: Style.space(8)
+      anchors.left: pluginSection.split ? pluginStatus.right : pluginHeader.right
+      anchors.leftMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
       visible: pluginSection.hidden > 0
       iconText: view.showLocal ? "󰈉" : "󰈈"

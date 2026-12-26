@@ -79,7 +79,6 @@
   "ui.checking": "Checking",
   "ui.checking.for.updates.progress": "Checking for updates…",
   "ui.checking.progress": "Checking…",
-  "ui.fetching.progress": "Fetching…",
   "ui.fresh.as.it.gets": "Fresh as it gets",
   "ui.install": "Install",
   "ui.install.failed": "Install failed",
@@ -91,10 +90,9 @@
   "ui.not.checked.yet": "Not checked yet",
   "ui.nothing.found": "Nothing found",
   "ui.nothing.new": "Nothing new",
-  "ui.nothing.to.install": "Nothing to install",
   "ui.nothing.to.update": "Nothing to update",
   "ui.plugins": "Plugins & themes",
-  "ui.plugins.heading": "PLUGINS & THEMES",
+  "ui.plugins.heading": "PLUGINS",
   "ui.restart.needed.after.installing": "Restart needed after installing",
   "ui.retry.install": "Review plugin update",
   "ui.show.all": "Show all",
@@ -116,5 +114,6 @@
   "themes.update": "Update theme %1",
   "themes.install": "Update themes",
   "plugins.available": "Plugin updates",
-  "themes.available": "Theme updates"
+  "themes.available": "Theme updates",
+  "ui.themes.heading": "THEMES"
 }

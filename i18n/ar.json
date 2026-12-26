@@ -119,7 +119,6 @@
   "ui.checking": "جارٍ الفحص",
   "ui.checking.for.updates.progress": "جارٍ البحث عن تحديثات…",
   "ui.checking.progress": "جارٍ الفحص…",
-  "ui.fetching.progress": "جارٍ الجلب…",
   "ui.fresh.as.it.gets": "بأحدث إصدار",
   "ui.install": "تثبيت",
   "ui.install.failed": "فشل التثبيت",
@@ -131,10 +130,9 @@
   "ui.not.checked.yet": "لم يُفحص بعد",
   "ui.nothing.found": "لم يُعثر على شيء",
   "ui.nothing.new": "لا جديد",
-  "ui.nothing.to.install": "لا شيء للتثبيت",
   "ui.nothing.to.update": "لا تحديثات",
   "ui.plugins": "الإضافات والسمات",
-  "ui.plugins.heading": "الإضافات والسمات",
+  "ui.plugins.heading": "الإضافات",
   "ui.restart.needed.after.installing": "تلزم إعادة التشغيل بعد التثبيت",
   "ui.retry.install": "مراجعة تحديث الإضافة",
   "ui.show.all": "عرض الكل",
@@ -156,5 +154,6 @@
   "themes.update": "تحديث السمة %1",
   "themes.install": "تحديث السمات",
   "plugins.available": "تحديثات الإضافات",
-  "themes.available": "تحديثات السمات"
+  "themes.available": "تحديثات السمات",
+  "ui.themes.heading": "السمات"
 }

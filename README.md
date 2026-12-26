@@ -49,12 +49,16 @@ to discard pending approvals. The shell reloads once after successful updates.
 - Every changed file must show a text diff. If Git reports only a summary
   for any file, including a binary asset, permission change, or empty file,
   or if the patch exceeds 256 KiB, review and update that plugin manually.
-- The eye icon beside **PLUGINS & THEMES** reveals plugins with tracked edits or
+- The eye icon beside **PLUGINS** reveals plugins with tracked edits or
   diverging local commits. Update those by hand.
 
 ### Themes
 
-Under **Plugins & themes**, click the download icon on a **Theme** row to
+Plugins and Themes share a centered tick when both are current (green) or
+both have updates (cyan). When only one has updates, a download icon marks
+that side and a tick marks the other.
+
+Click the download icon on a **Theme** row to
 install that revision, or choose **Update themes** to install all eligible
 theme updates. These actions install directly, without the plugin diff review.
 Re-select an updated theme to apply its changes to the desktop.

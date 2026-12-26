@@ -79,7 +79,6 @@
   "ui.checking": "जाँच जारी",
   "ui.checking.for.updates.progress": "अपडेट की जाँच हो रही है…",
   "ui.checking.progress": "जाँच जारी है…",
-  "ui.fetching.progress": "जानकारी मिल रही है…",
   "ui.fresh.as.it.gets": "बिल्कुल नया",
   "ui.install": "इंस्टॉल करें",
   "ui.install.failed": "इंस्टॉल विफल",
@@ -91,10 +90,9 @@
   "ui.not.checked.yet": "अभी जाँचा नहीं",
   "ui.nothing.found": "कुछ नहीं मिला",
   "ui.nothing.new": "कुछ नया नहीं",
-  "ui.nothing.to.install": "इंस्टॉल करने के लिए कुछ नहीं",
   "ui.nothing.to.update": "कोई अपडेट नहीं",
   "ui.plugins": "प्लगइन और थीम",
-  "ui.plugins.heading": "प्लगइन और थीम",
+  "ui.plugins.heading": "प्लगइन",
   "ui.restart.needed.after.installing": "इंस्टॉल के बाद रीस्टार्ट ज़रूरी है",
   "ui.retry.install": "प्लगइन अपडेट की समीक्षा",
   "ui.show.all": "सभी दिखाएँ",
@@ -116,5 +114,6 @@
   "themes.update": "%1 थीम अपडेट करें",
   "themes.install": "थीम अपडेट करें",
   "plugins.available": "प्लगइन अपडेट",
-  "themes.available": "थीम अपडेट"
+  "themes.available": "थीम अपडेट",
+  "ui.themes.heading": "थीम"
 }
