@@ -453,13 +453,21 @@ Column {
     pluginMap = rowMap(pluginMap, pluginModel, ctl ? ctl.pluginUpdates : [], pluginKey, cur)
     syncModel(pluginModel, shownPlugins.map(pluginKey), cur)
   }
+  // Bindings may fire while the component is still being built. Seed each
+  // model once, then animate only subsequent changes to the visible view.
+  property bool initialized: false
   onShownChanged: {
+    if (!initialized) return
     // Fall back to "all" when the chosen repo has nothing left in it.
     if (filter !== "all" && shown.length === 0 && ctl && ctl.updates.length > 0) { filter = "all"; return }
     syncPkgs()
   }
-  onShownPluginsChanged: syncPlugins()
-  Component.onCompleted: { syncPkgs(); syncPlugins() }
+  onShownPluginsChanged: if (initialized) syncPlugins()
+  Component.onCompleted: {
+    syncPkgs()
+    syncPlugins()
+    initialized = true
+  }
 
   // Sections fade in as they appear, and the ones below slide to make room.
   add: Transition {
@@ -663,17 +671,18 @@ Column {
         spacing: 0
 
         // Scrambles through random digits and settles left to right on the
-        // real count (about 0.6s) whenever the count appears or changes.
+        // real count for fresh results. Reopening shows the cached count immediately.
         Text {
           id: bigCount
           readonly property string target: Commons.I18n.formatNumber(view.total)
-          readonly property bool live: view.live && view.phase === "pending"
+          readonly property bool pending: view.phase === "pending"
+          readonly property bool live: view.live && pending
           property string shown: target
           property int tick: 0
           readonly property int ticks: 14
 
           function scramble() {
-            if (Style.reduceMotion || !live) { scrambleTimer.stop(); shown = target; return }
+            if (Style.reduceMotion || !view.initialized || !live) { scrambleTimer.stop(); shown = target; return }
             tick = 0
             scrambleTimer.restart()
             step()
@@ -689,10 +698,8 @@ Column {
           }
 
           onTargetChanged: scramble()
-          onLiveChanged: {
-            if (live) scramble()
-            else { scrambleTimer.stop(); shown = target }
-          }
+          onPendingChanged: scramble()
+          onLiveChanged: if (!live) { scrambleTimer.stop(); shown = target }
 
           Timer {
             id: scrambleTimer
@@ -962,7 +969,7 @@ Column {
       y: Style.space(4)
       width: parent.width - Style.space(8)
       // At most 8 rows; more scroll with the wheel.
-      height: Math.min(contentHeight, Style.space(30) * 8)
+      height: Math.min(view.shown.length, 8) * Style.space(30)
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       interactive: contentHeight > height
@@ -977,7 +984,10 @@ Column {
         NumberAnimation { property: "y"; duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
         NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180); easing.type: Easing.OutCubic }
       }
-      Behavior on height { NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+      Behavior on height {
+        enabled: view.initialized && view.live
+        NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      }
 
       delegate: Rectangle {
         id: rowItem
@@ -1224,7 +1234,7 @@ Column {
       y: Style.space(4)
       width: parent.width - Style.space(8)
       // At most 4 rows; more scroll with the wheel.
-      height: Math.min(contentHeight, Style.space(30) * 4)
+      height: Math.min(view.shownPlugins.length, 4) * Style.space(30)
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       interactive: contentHeight > height
@@ -1239,7 +1249,10 @@ Column {
         NumberAnimation { property: "y"; duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
         NumberAnimation { property: "opacity"; to: 1; duration: Style.duration(180); easing.type: Easing.OutCubic }
       }
-      Behavior on height { NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+      Behavior on height {
+        enabled: view.initialized && view.live
+        NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      }
 
       delegate: Rectangle {
         id: pluginRow

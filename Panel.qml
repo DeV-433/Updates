@@ -232,13 +232,24 @@ Panel {
   }
   function count(src) { return counts[src] || 0 }
 
+  // Hover requests the view without mapping a window or starting a check.
+  function prepare() {
+    if (!panel.loadedContent) panel.ensureContent()
+  }
+
   function open() {
     nowMs = Date.now()
-    // Something was installed since the last check (Install, or pacman by
-    // hand): the shown list is stale, so check again.
-    if (lastCheckedMs > 0 && !checking) pacmanLogStat.running = true
     root.controller.show()
-    Qt.callLater(function() { if (root.opened && panel.loadedContent) panel.loadedContent.forceActiveFocus() })
+  }
+
+  // Keep filesystem work and any automatic refresh out of the opening animation.
+  Timer {
+    id: refreshOnOpen
+    interval: Style.duration(200)
+    onTriggered: {
+      themeFile.reload()
+      if (root.lastCheckedMs > 0 && !root.checking) pacmanLogStat.running = true
+    }
   }
   function close() { root.controller.hide() }
   function toggle() { root.opened ? root.close() : root.open() }
@@ -524,8 +535,11 @@ Panel {
     palette = out
   }
   onOpenedChanged: {
-    if (opened) themeFile.reload()
-    else reviewRows = []
+    if (opened) refreshOnOpen.restart()
+    else {
+      refreshOnOpen.stop()
+      reviewRows = []
+    }
   }
 
   FileView {
@@ -733,10 +747,7 @@ Panel {
     onExited: function(code) { root.pluginExit = code; root.finishPluginCheck() }
   }
 
-  // Lazy content: the whole flyout tree is built on first open instead of
-  // at shell startup and on every plugin reload, and stays loaded after.
-  // Everything that must run while closed (state files, checks, timers)
-  // lives on this root, outside the content.
+  // Retain the view after its first use. KeyboardPanel manages keyboard focus.
   KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem
@@ -759,7 +770,7 @@ Panel {
         if (root.reviewing) return
         if (modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
         if (t === "r" || t === "R") { if (!root.checking && !root.pluginChecking) root.check() }
-        else content.filterKey(t)
+        else if (content.item) content.item.filterKey(t)
       }
 
       Loader {
@@ -774,11 +785,13 @@ Panel {
         }
       }
 
-      UpdatesView {
+      Loader {
         id: content
         visible: !root.reviewing
         width: parent.width
-        ctl: root
+        // Incubate on hover. A direct open finishes any pending load immediately.
+        asynchronous: !root.opened
+        sourceComponent: UpdatesView { ctl: root }
       }
     }
   }

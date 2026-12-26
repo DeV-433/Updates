@@ -94,6 +94,7 @@ BarWidget {
     }
     slotSize: Style.bar.statusSlot
     tooltipText: root.tooltip()
+    onTooltipHoveredChanged: if (tooltipHovered && root.panel) root.panel.prepare()
     // Left: open the flyout. Right: check without opening it, and get the
     // result as a notification.
     onPressed: function(buttonCode) {

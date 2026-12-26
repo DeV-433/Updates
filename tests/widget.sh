@@ -10,6 +10,10 @@ sed -i -e 's/path: root\.\(plugin\|system\)StatePath/path: ""/' \
   -e 's/Quickshell.execDetached(\(.*update-plugins.*\))$/root.captured = \1/' \
   -e 's/notifyProc.running = true/root.captured = args/' \
   -e '/property int notifyId/a\  property var captured: []' "$tmp/Panel.qml"
+# Exercise the real content loader without mapping a window or taking focus.
+sed -i -e '/^    id: panel$/a\    visible: false' \
+  -e '/^  id: root$/a\  readonly property var testKeys: panel.loadedContent' \
+  -e '/^      id: keyCatcher$/a\      readonly property var testView: content.item' "$tmp/Panel.qml"
 mkdir "$tmp/backend"
 printf '%s\n' '#!/bin/bash' "printf 'done\\tarch\\ndone\\taur\\n'" >"$tmp/backend/check-updates"
 cat >"$tmp/backend/check-plugins" <<'STUB'
@@ -32,6 +36,8 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
   UpdatesView { width: 440; ctl: root.panel; visible: false; LayoutMirroring.enabled: true; LayoutMirroring.childrenInherit: true }
   Component.onCompleted: Qt.callLater(function() {
     var p = root.panel
+    p.prepare()
+    if (p.opened || p.checking || p.pluginChecking) throw Error("Hover opened or checked the panel")
     p.parsePlugins("checked\t9999999999999\nplugin\t../bad\tBad\t1\t2\t1\tpending")
     if (p.pluginCheckedMs || p.pluginTotal) throw Error("Invalid cache accepted")
     var row = "plugin\tdemo\tDemo\t1\t2\t1\tpending"
@@ -137,6 +143,17 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
       var p = root.panel
       if (root.checking || p.incomplete || p.errorMessage || !p.captured.length)
         throw Error("Clean retry did not complete")
+      if (!p.testKeys?.testView) throw Error("Hover did not prepare the view")
+      var prepared = p.testKeys.testView
+      p.updates = [{source:"arch", name:"demo", from:"1", to:"2"}]
+      p.open()
+      p.testKeys.textKey("2", 0)
+      if (prepared.filter !== "arch") throw Error("Filter key did not reach prepared view")
+      p.close()
+      p.open()
+      if (prepared !== p.testKeys.testView || prepared.filter !== "arch") throw Error("Reopen rebuilt the view")
+      p.close()
+      p.updates = []
       p.captured = []
       p.parsePlugins("plugin\tdemo\tDemo\t1\t2\t1\tpending\t" + "a".repeat(40)
         + "\nplugin\tother\tOther\t1\t2\t1\tfailed\t" + "b".repeat(64))
