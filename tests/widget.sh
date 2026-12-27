@@ -43,6 +43,13 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     var row = "plugin\tdemo\tDemo\t1\t2\t1\tpending"
     p.parsePlugins(row + "\n" + row + "\tabcdef")
     if (p.pluginTotal || !p.pluginCheckFailed) throw Error("Unpinned update accepted")
+    p.pluginOutput = "checked\t1\n" + row
+    p.parsePlugins(p.pluginOutput)
+    p.pluginChecking = true
+    p.pluginExit = 0
+    p.finishPluginCheck()
+    if (!p.pluginCheckFailed) throw Error("Process exit hid an invalid cached row")
+    p.pluginExit = null
     p.parsePlugins("x".repeat(524289))
     if (!p.pluginCheckFailed || p.pluginTotal) throw Error("Oversized cache accepted")
     p.pluginCheckFailed = false
@@ -51,6 +58,9 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     if (root.tooltip() !== strings.t("tooltip.incomplete") || p.notificationContent().headline !== strings.t("ui.check.incomplete"))
       throw Error("Failed plugin check was reported as clean")
     var theme = "theme\tdemo\tdemo\t123\t456\t1\tpending\t" + "a".repeat(40) + "\t" + "b".repeat(40)
+    p.parsePlugins(theme + "\n" + theme)
+    if (p.themeCount !== 1 || !p.pluginCheckFailed) throw Error("Duplicate theme accepted")
+    p.pluginCheckFailed = false
     p.parsePlugins(theme)
     if (p.total !== 1 || p.pluginUpdatable.length || p.themeCount !== 1 ||
         p.notificationContent().headline !== strings.t("themes.available"))
@@ -72,6 +82,11 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     if (p.checking || p.captured.indexOf("offline") < 0) throw Error("Missing failure notification")
     p.loadSystemState("checked\t3\nerror\tarch\toffline\nerror\taur\tdown")
     if (!p.errorMessage) throw Error("Lost cached failure")
+    p.parsePlugins(theme)
+    if (!p.notificationContent().body.includes(strings.t("themes.available")) ||
+        !root.tooltip().includes(strings.t("themes.available"))) throw Error("Package failure hid themes")
+    p.parsePlugins("checked\t3")
+    if (p.parse("arch\tdemo\t1\t2\narch\tdemo\t1\t2").length !== 1) throw Error("Duplicate package row")
     p.loadSystemState("checked\t4")
     if (p.incomplete || p.errorMessage) throw Error("Failure persisted after recovery")
     // Error lines after the 2000-package cap must still be recorded, and ties sort stably.
@@ -119,7 +134,7 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     p.notifyWhenDone = true
     p.maybeNotify()
     var i = p.captured.indexOf("--body-text")
-    if (i < 0 || p.captured[i + 1] !== markup || root.tooltip().indexOf("<") >= 0)
+    if (i < 0 || p.captured[i + 1] !== markup + "\n" + strings.t("plugins.incomplete") || root.tooltip().indexOf("<") >= 0)
       throw Error("Untrusted diagnostic was not isolated as plain text")
     p.captured = []
     p.checkAndNotify()

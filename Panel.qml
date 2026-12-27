@@ -181,9 +181,11 @@ Panel {
     }
     if (!partial && raw === pluginStateRaw) return
     pluginStateRaw = partial ? "\u0000" : raw
-    var out = [], errs = [], checkedAt = 0
+    var out = [], errs = [], checkedAt = 0, seen = new Set()
     var lines = String(raw).split("\n")
-    for (var i = 0; i < lines.length && out.length + errs.length < 500; i++) {
+    for (var i = 0; i < lines.length; i++) {
+      if (!lines[i]) continue
+      if (out.length + errs.length >= 500) { pluginCheckFailed = true; break }
       var f = lines[i].split("\t")
       if (f[0] === "checked" && f.length === 2) checkedAt = checkedTime(f[1])
       else if (f[0] === "error" && f.length >= 2)
@@ -191,7 +193,8 @@ Panel {
       else if (f[0] === "plugin" || f[0] === "theme") {
         var theme = f[0] === "theme"
         var hash = /^[0-9a-f]{40}([0-9a-f]{24})?$/
-        if (f.length !== (theme ? 9 : 8) || !hash.test(f[7]) || (theme && !hash.test(f[8]))) {
+        var key = f[0] + "/" + f[1]
+        if (seen.has(key) || f.length !== (theme ? 9 : 8) || !hash.test(f[7]) || (theme && !hash.test(f[8]))) {
           pluginCheckFailed = true
           continue
         }
@@ -199,9 +202,11 @@ Panel {
                    : /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(f[1]) && !f[1].includes(".."))
                && /^\d+$/.test(f[5])
                && (f[6] === "pending" || f[6] === "updating" || f[6] === "failed"
-                   || f[6] === "blocked" || f[6] === "diverged"))
+                   || f[6] === "blocked" || f[6] === "diverged")) {
+          seen.add(key)
           out.push({ theme: theme, base: f[8], id: f[1], name: f[2].slice(0, 80), from: f[3].slice(0, 40),
                    to: f[4].slice(0, 40), commits: Math.min(Number(f[5]) || 0, 99999), status: f[6], target: f[7] })
+        } else pluginCheckFailed = true
       }
     }
     pluginUpdates = out
@@ -358,9 +363,13 @@ Panel {
   // escapes the body, and every value goes over D-Bus as its own argument.
   function notificationContent() {
     if (errorMessage !== "") {
+      var details = [(archError || aurError || errorMessage).slice(0, 200)]
+      if (visiblePluginCount) details.push(strings.t("plugins.available"))
+      if (themeCount) details.push(strings.t("themes.available"))
+      if (pluginsIncomplete) details.push(strings.t("plugins.incomplete"))
       return { glyph: "\u{F05D6}", urgency: "normal", install: false,
-               headline: strings.t("notice.checkFailed"),
-               body: (archError || aurError || errorMessage).slice(0, 200) }
+               headline: total ? strings.t("ui.check.incomplete") : strings.t("notice.checkFailed"),
+               body: details.join("\n") }
     }
     var lines = []
     if (total === 0 && incomplete) {
@@ -439,7 +448,7 @@ Panel {
   function parse(raw) {
     var out = []
     var lines = String(raw).split("\n")
-    var aurBad = false, archBad = false
+    var aurBad = false, archBad = false, seen = new Set()
     for (var i = 0; i < lines.length; i++) {
       var f = lines[i].split("\t")
       if (f.length >= 2 && f[0] === "error") {
@@ -449,7 +458,11 @@ Panel {
         continue
       }
       if (out.length >= 2000 || f.length !== 4 || (f[0] !== "arch" && f[0] !== "omarchy" && f[0] !== "aur")) continue
-      out.push({ source: f[0], name: f[1].slice(0, 100), from: f[2].slice(0, 60), to: f[3].slice(0, 60) })
+      var name = f[1].slice(0, 100)
+      var key = f[0] + "/" + name
+      if (!name || seen.has(key)) continue
+      seen.add(key)
+      out.push({ source: f[0], name: name, from: f[2].slice(0, 60), to: f[3].slice(0, 60) })
     }
     aurFailed = aurBad
     archFailed = archBad
@@ -729,7 +742,12 @@ Panel {
     if (!pluginChecking || pluginExit === null || pluginOutput === null) return
     var start = pluginOutput.search(/^checked\t\d+$/m)
     pluginCheckFailed = pluginExit !== 0 || start < 0
-    if (!pluginCheckFailed) parsePlugins(pluginOutput.slice(start))
+    if (!pluginCheckFailed) {
+      // The file watcher can deliver this snapshot before the process exits.
+      // Validate it even then, so resetting the exit status cannot hide bad rows.
+      pluginStateRaw = "\u0000"
+      parsePlugins(pluginOutput.slice(start))
+    }
     pluginOutput = null
     pluginChecking = false
     pluginState.reload()
