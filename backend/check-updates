@@ -111,10 +111,16 @@ prepare_cached_db() {
 # run's mktemp directory. Never clean an explicit CHECKUPDATES_DB override.
 db=${CHECKUPDATES_DB:-}
 locked=1
-if [[ -z $db ]]; then
+# An explicit path is also expanded by checkupdates' unquoted cleanup trap.
+# Use a disposable DB for unsafe overrides, leaving the requested path alone.
+safe_path='^/[a-zA-Z0-9_./+-]+$'
+if [[ ! $db =~ $safe_path || -L $db ]] ||
+   { [[ -e $db ]] && ! controlled_dir "$db"; }; then
   db="$tmpdir/checkup-db"
-  if [[ $STATE_DIR =~ ^/[a-zA-Z0-9_./+-]+$ ]] && controlled_dir "$STATE_DIR"; then
-    exec 8>>"$STATE_DIR/system.lock" || exit 1
+  lock="$STATE_DIR/system.lock"
+  if [[ -z ${CHECKUPDATES_DB:-} && $STATE_DIR =~ $safe_path &&
+        ! -L $lock && ( ! -e $lock || -f $lock ) ]] && controlled_dir "$STATE_DIR"; then
+    exec 8>>"$lock" || exit 1
     if flock -w 125 8; then
       if prepare_cached_db "$STATE_DIR/checkup-db"; then
         db="$STATE_DIR/checkup-db"
@@ -207,6 +213,6 @@ snapshot=$(mktemp "$STATE.XXXXXX") || exit 1
 {
   printf 'checked\t%(%s)T\n' -1
   if (( ${#result[@]} )); then printf '%s\n' "${result[@]}"; fi
-} >"$snapshot" && mv -f "$snapshot" "$STATE" || exit 1
+} >"$snapshot" && mv -fT -- "$snapshot" "$STATE" || exit 1
 snapshot=""
 (( ok ))

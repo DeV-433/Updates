@@ -232,7 +232,18 @@ backend/check-plugins --recover || rc=$?
 [[ $rc == 3 ]]
 grep -q $'\tupdating\t' "$cache/plugins.tsv"
 exec 7>&-
+# Recovery must never follow a stale predictable staging path.
+echo untouched >"$tmp/sentinel"
+ln -s "$tmp/sentinel" "$cache/plugins.tsv.new"
 [[ $(backend/check-plugins --recover) == recovered ]]
+[[ $(<"$tmp/sentinel") == untouched ]]
+unlink "$cache/plugins.tsv.new"
+mv "$cache/run.lock" "$cache/saved.lock"
+ln -s "$tmp/sentinel" "$cache/run.lock"
+if backend/check-plugins --recover; then exit 1; fi
+[[ $(<"$tmp/sentinel") == untouched ]]
+unlink "$cache/run.lock"
+mv "$cache/saved.lock" "$cache/run.lock"
 grep -q $'\tfailed\t' "$cache/plugins.tsv"
 [[ -z $(backend/check-plugins --recover) ]]
 
@@ -289,6 +300,18 @@ XDG_CACHE_HOME="$tmp/cache space" TMPDIR="$tmp" check_fallback
 first=$(<"$tmp/seen-db")
 XDG_CACHE_HOME="$tmp/cache space" TMPDIR="$tmp/temp space" check_fallback
 [[ $(<"$tmp/seen-db") != "$first" ]]
+CHECKUPDATES_DB="$tmp/override with spaces" check_fallback
+CHECKUPDATES_DB="$tmp/override-*" check_fallback
+CHECKUPDATES_DB="relative-db" check_fallback
+ln -s "$outside" "$tmp/linked-override"
+CHECKUPDATES_DB="$tmp/linked-override" check_fallback
+mkdir -m 777 "$tmp/shared-override"
+CHECKUPDATES_DB="$tmp/shared-override" check_fallback
+mv "$cache/system.lock" "$cache/saved.lock"
+ln -s "$tmp/sentinel" "$cache/system.lock"
+check_fallback
+unlink "$cache/system.lock"
+mv "$cache/saved.lock" "$cache/system.lock"
 
 # Refuse to follow symlinks in either cached directory or reuse a shared DB.
 mv "$private_db" "$tmp/saved-db"
@@ -314,6 +337,8 @@ grep -Fx $'error\taur\taur down' "$tmp/result"
 # Zero git plugins still emits a clean checked timestamp.
 empty_home=$(mktemp -d "$tmp/empty.XXXXXX")
 mkdir -p "$empty_home/.config/omarchy/plugins"
+# Invalid directory names cannot inject extra lines into progress or cache data.
+mkdir -p "$empty_home/.config/omarchy/plugins/"$'bad\nready\ttheme'/.git
 HOME="$empty_home" XDG_CACHE_HOME="$empty_home/cache" backend/check-plugins >"$tmp/result"
 grep -Eq '^checked	[0-9]+$' "$tmp/result"
 grep -Fx $'total\t0' "$tmp/result"

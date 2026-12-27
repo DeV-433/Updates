@@ -25,27 +25,17 @@ set -u
 source "$(dirname "$0")/manifest.sh" || exit 1
 bounded() { local limit=$1; shift; timeout -k 2 "$limit" "$@" 8>&-; }
 source "$(dirname "$0")/fetch.sh" || exit 1
-export GIT_TERMINAL_PROMPT=0
+export GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
 PLUGINS_DIR="$HOME/.config/omarchy/plugins"
-STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-updatecheck"
-STATE="$STATE_DIR/plugins.tsv"
-mkdir -p "$STATE_DIR"
-
-# Held for the whole run, here and by update-plugins. Only this process holds
-# it: workers and their children get fd 8 closed, so nothing left over from a
-# run can keep the lock (update-plugins does the same and has a deadline).
-exec 8>"$STATE_DIR/run.lock"
+source "$(dirname "$0")/plugin-state.sh" || exit 1
 flock -n 8 || exit 3
 
 if [[ ${1:-} == --recover ]]; then
   [[ -f $STATE ]] || exit 0
   grep -Eq $'\tupdating(\t|$)' "$STATE" || exit 0
-  exec 9>"$STATE.lock"
-  flock 9
-  awk -F'\t' -v OFS='\t' '($1 == "plugin" || $1 == "theme") && $7 == "updating" { $7 = "failed" } { print }' \
-    "$STATE" >"$STATE.new" && mv -f "$STATE.new" "$STATE"
+  rewrite_state '($1 == "plugin" || $1 == "theme") && $7 == "updating" { $7 = "failed" } { print }' || exit 1
   echo recovered
   exit 0
 fi
@@ -129,7 +119,12 @@ trap 'rm -f "$tmp"; rm -rf "$work"' EXIT
 # every theme behind it. Publish the first complete group to stdout only.
 MAX_JOBS=8
 plugins=() themes=()
-for dir in "$PLUGINS_DIR"/*/; do [[ -d $dir/.git ]] && plugins+=("${dir%/}"); done
+# Only emit IDs the panel and installer accept. A directory name with
+# tabs or newlines must never become a progress or cache record.
+for dir in "$PLUGINS_DIR"/*; do
+  id=${dir##*/}
+  [[ -d $dir/.git && $id =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ && $id != *..* ]] && plugins+=("$dir")
+done
 for dir in "$HOME/.config/omarchy/themes"/*; do
   [[ ! -L $dir && -d $dir/.git && ${dir##*/} =~ ^[a-zA-Z0-9_][a-zA-Z0-9._+-]{0,99}$ ]] && themes+=("$dir")
 done
@@ -171,9 +166,6 @@ wait "$other" || exit 1
   cat "$work/plugin" "$work/theme"
 } >"$tmp" || exit 1
 
-# Don't clobber a run of update-plugins that is mid-flight.
-exec 9>"$STATE.lock"
-flock 9
-mv -f "$tmp" "$STATE" || exit 1
+mv -fT -- "$tmp" "$STATE" || exit 1
 tmp=""
 cat "$STATE"

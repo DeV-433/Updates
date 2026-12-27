@@ -20,17 +20,10 @@ if [[ ${1:-} == --themes ]]; then
   kind=theme
   CHECKOUTS_DIR="$HOME/.config/omarchy/themes"
 fi
-STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-updatecheck"
-STATE="$STATE_DIR/plugins.tsv"
-mkdir -p "$STATE_DIR"
-touch "$STATE"
-
 # A newer check may have replaced the row while this request was queued.
 # Only claim and change the selected revision, under the run lock.
 set_status() {
-  (
-    flock 9 || exit 1
-    awk -F'\t' -v OFS='\t' -v kind="$kind" -v st="$1" -v key="$2" '
+  rewrite_state -v kind="$kind" -v st="$1" -v key="$2" '
       $1 == kind && ($2 "@" $8) == key {
         if (st == "updating" && $7 != "pending" && $7 != "failed") exit 1
         found = 1
@@ -38,8 +31,7 @@ set_status() {
         $7 = st
       }
       { print }
-      END { if (!found) exit 1 }' "$STATE" >"$STATE.new" && mv "$STATE.new" "$STATE"
-  ) 9>"$STATE.lock"
+      END { if (!found) exit 1 }'
 }
 
 # The whole run, waiting for the lock included, has this many seconds.
@@ -113,7 +105,7 @@ for key in "$@"; do
   [[ $key =~ ^${id_pattern}@[0-9a-f]{40}([0-9a-f]{24})?@[0-9a-f]{40}([0-9a-f]{24})?$ && ( $kind == theme || $key != *..* ) ]] || exit 1
 done
 
-exec 8>"$STATE_DIR/run.lock"
+source "$(dirname "$0")/plugin-state.sh" || exit 1
 flock -w $((DEADLINE - SECONDS)) 8 || exit 1
 
 # Claim the entire batch before the first fetch so polling keeps every
