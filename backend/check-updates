@@ -11,7 +11,7 @@ set -u
 
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-updatecheck"
 STATE="$STATE_DIR/system.tsv"
-mkdir -p "$STATE_DIR"
+mkdir -p -m 700 -- "$STATE_DIR" || exit 1
 
 # Strip tabs/newlines so a field can't break the line format.
 clean() { local v=${1//[$'\t\r\n']/}; printf '%s' "${v:0:$2}"; }
@@ -59,7 +59,9 @@ result=()
 emit() { printf '%s\n' "$1"; result+=("$1"); }
 
 ok=0
-tmpdir=$(mktemp -d) || exit 1
+# checkupdates expands the DB path unquoted in its exit trap. Keep the
+# private fallback free of whitespace and glob characters even in TMPDIR.
+tmpdir=$(mktemp -d /tmp/omarchy-updatecheck.XXXXXXXXXX) || exit 1
 errfile="$tmpdir/err"
 aurfile="$tmpdir/aur"
 aurerr="$tmpdir/aurerr"
@@ -67,7 +69,7 @@ aur_pid=""
 snapshot=""
 cleanup() {
   [[ -n $aur_pid ]] && kill "$aur_pid" 2>/dev/null || true
-  [[ -n $tmpdir ]] && rm -rf "$tmpdir"
+  [[ -n $tmpdir ]] && rm -rf -- "$tmpdir"
   [[ -n $snapshot ]] && rm -f "$snapshot"
 }
 trap cleanup EXIT
@@ -84,52 +86,51 @@ if command -v yay >/dev/null; then
   aur_pid=$!
 fi
 
-# Keep our own checkupdates db instead of sharing /tmp/checkup-db-$UID with
-# omarchy.system-update (which runs at boot and on connectivity changes): a
-# concurrent run fails with "unable to lock database" and its EXIT trap deletes
-# the other process's db.lck. Keeping it under $STATE_DIR also lets the first
-# check after boot reuse cached sync DBs via If-Modified-Since. Upstream
-# checkupdates leaves $CHECKUPDATES_DB unquoted in its trap, so only override
-# when the path contains no whitespace.
-own_db=0
-db="${CHECKUPDATES_DB:-}"
+# Only clean real directories owned by this user with no group/other write
+# access. A lock serializes our checks but cannot establish ownership.
+controlled_dir() {
+  local mode
+  [[ -d $1 && ! -L $1 && -O $1 ]] || return 1
+  mode=$(stat -c %a -- "$1") || return 1
+  (( (8#$mode & 0022) == 0 ))
+}
+
+prepare_cached_db() {
+  local path=$1
+  if [[ ! -e $path && ! -L $path ]]; then
+    mkdir -m 700 -- "$path" || return 1
+  fi
+  controlled_dir "$path" || return 1
+  if [[ -e $path/sync || -L $path/sync ]]; then
+    controlled_dir "$path/sync" || return 1
+  fi
+  rm -f -- "$path/db.lck" && rm -rf -- "$path/sync"/download-*
+}
+
+# Reuse sync metadata when possible. Otherwise use a fresh DB inside this
+# run's mktemp directory. Never clean an explicit CHECKUPDATES_DB override.
+db=${CHECKUPDATES_DB:-}
+locked=1
 if [[ -z $db ]]; then
-  if [[ $STATE_DIR != *[[:space:]]* ]]; then
-    db="$STATE_DIR/checkup-db"
-    own_db=1
-  else
-    fallback_db="${TMPDIR:-/tmp}/omarchy-updatecheck-db-${UID}"
-    if [[ $fallback_db != *[[:space:]]* ]]; then
-      db="$fallback_db"
-      own_db=1
+  db="$tmpdir/checkup-db"
+  if [[ $STATE_DIR =~ ^/[a-zA-Z0-9_./+-]+$ ]] && controlled_dir "$STATE_DIR"; then
+    exec 8>>"$STATE_DIR/system.lock" || exit 1
+    if flock -w 125 8; then
+      if prepare_cached_db "$STATE_DIR/checkup-db"; then
+        db="$STATE_DIR/checkup-db"
+      fi
     else
-      db="${TMPDIR:-/tmp}/checkup-db-${UID}/"
+      locked=0
     fi
   fi
+  if [[ $db == "$tmpdir/checkup-db" ]]; then
+    mkdir -m 700 -- "$db" || exit 1
+  fi
 fi
 
-# checkupdates syncs a private copy of the db, so it needs no root. It already
-# drops packages pacman would ignore (IgnorePkg/IgnoreGroup).
 # Exit 0 = updates, 2 = none, anything else = failure.
-locked=1
-if (( own_db )); then
-  exec 8>"$STATE_DIR/system.lock"
-  if flock -w 125 8; then
-    mkdir -p "$db"
-    # Exclusive lock guarantees no sibling check-updates is using this DB.
-    rm -f "$db/db.lck"
-    rm -rf "$db/sync"/download-*
-  else
-    locked=0
-  fi
-fi
-
 if (( locked )); then
-  if (( own_db )); then
-    CHECKUPDATES_DB="$db" query "$tmpdir/arch" "$errfile" 120 checkupdates --nocolor; rc=$?
-  else
-    query "$tmpdir/arch" "$errfile" 120 checkupdates --nocolor; rc=$?
-  fi
+  CHECKUPDATES_DB="$db" query "$tmpdir/arch" "$errfile" 120 checkupdates --nocolor; rc=$?
   out=$(<"$tmpdir/arch")
   if (( rc == 0 || rc == 2 )); then
     ok=1
@@ -150,7 +151,7 @@ if (( locked )); then
     else reason=$(first_reason "$errfile" "==> " "ERROR: "); fi
     emit "error"$'\t'"arch"$'\t'"$(clean "${reason:-checkupdates failed}" 120)"
   fi
-  (( own_db )) && exec 8>&-
+  exec 8>&-
 else
   emit $'error\tarch\tAnother update check is already running'
 fi

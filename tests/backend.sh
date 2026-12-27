@@ -258,11 +258,51 @@ touch "$shared_db/db.lck"
 stub checkupdates 'printf "%s\n" "${CHECKUPDATES_DB:-<unset>}" >"$HOME/seen-db"; [[ ! -e "$CHECKUPDATES_DB/db.lck" && ! -d "$CHECKUPDATES_DB/sync/download-stale" ]]; exit 2'
 TMPDIR="$tmp" backend/check-updates >"$tmp/result"
 [[ $(<"$tmp/seen-db") == "$private_db" ]]
+[[ ! -e $private_db/db.lck && ! -d $private_db/sync/download-stale ]]
 [[ -e "$shared_db/db.lck" ]]
 stub checkupdates 'printf "%s\n" "${CHECKUPDATES_DB:-<unset>}" >"$HOME/seen-db"; [[ -e "$CHECKUPDATES_DB/db.lck" ]]; exit 2'
 CHECKUPDATES_DB="$shared_db" backend/check-updates >"$tmp/result"
 [[ $(<"$tmp/seen-db") == "$shared_db" ]]
 [[ -e "$shared_db/db.lck" ]]
+
+# Whitespace in either path must never send cleanup through a predictable
+# shared directory. Record permissions while the disposable DB still exists.
+outside="$tmp/unrelated"
+mkdir -p "$outside/sync/download-keep" "$tmp/temp space"
+touch "$outside/db.lck" "$outside/sync/download-keep/file"
+ln -s "$outside" "$tmp/omarchy-updatecheck-db-$UID"
+stub checkupdates '
+db=$CHECKUPDATES_DB
+printf "%s\n" "$db" >"$HOME/seen-db"
+[[ -d $db && ! -L $db && -O $db && $(stat -c %a "$db") == 700 ]] || exit 1
+[[ $db != *[[:space:]]* && $(stat -c %a "${db%/*}") == 700 ]] || exit 1
+exit 2'
+check_fallback() {
+  local path
+  backend/check-updates >"$tmp/result"
+  if grep -q '^error' "$tmp/result"; then exit 1; fi
+  path=$(<"$tmp/seen-db")
+  [[ $path == /tmp/omarchy-updatecheck.*/checkup-db && ! -e ${path%/*} ]]
+  [[ -f $outside/db.lck && -f $outside/sync/download-keep/file ]]
+}
+XDG_CACHE_HOME="$tmp/cache space" TMPDIR="$tmp" check_fallback
+first=$(<"$tmp/seen-db")
+XDG_CACHE_HOME="$tmp/cache space" TMPDIR="$tmp/temp space" check_fallback
+[[ $(<"$tmp/seen-db") != "$first" ]]
+
+# Refuse to follow symlinks in either cached directory or reuse a shared DB.
+mv "$private_db" "$tmp/saved-db"
+ln -s "$outside" "$private_db"
+check_fallback
+unlink "$private_db"
+mkdir "$private_db"
+ln -s "$outside/sync" "$private_db/sync"
+check_fallback
+unlink "$private_db/sync"
+chmod 777 "$private_db"
+check_fallback
+rmdir "$private_db"
+mv "$tmp/saved-db" "$private_db"
 
 # Pure-bash error extraction handles prefixes and missing trailing newlines.
 stub checkupdates 'printf "==> ERROR: mirror down" >&2; exit 1'
