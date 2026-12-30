@@ -15,7 +15,7 @@ Column {
   // span the view's full width, so sharing x makes them move as one band.
   property real sweepPhase: 0
   readonly property real sweepWidth: width * 0.35
-  readonly property real sweepX: -sweepWidth + sweepPhase * (width + sweepWidth)
+  readonly property real sweepX: -sweepWidth + (LayoutMirroring.enabled ? 1 - sweepPhase : sweepPhase) * (width + sweepWidth)
   NumberAnimation on sweepPhase {
     running: view.live && !Style.reduceMotion
       && (view.phase === "checking" || (!!view.ctl && view.ctl.pluginChecking))
@@ -153,7 +153,8 @@ Column {
           height: Style.space(30)
           Rectangle {
             id: skelStrip
-            x: Style.space(6)
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(6)
             anchors.verticalCenter: parent.verticalCenter
             width: Style.space(3)
             height: Style.space(14)
@@ -442,6 +443,11 @@ Column {
     return m
   }
   function pluginKey(p) { return p.theme ? "theme:" + p.id : p.id }
+  function themeTooltip(name, commits) {
+    // Keep cached names inert even on shells with automatic rich-text detection.
+    const safeName = name.replace(/</g, "‹").replace(/>/g, "›")
+    return strings.tn("themes.update", commits).arg(safeName).arg(Commons.I18n.formatNumber(commits))
+  }
   function syncPkgs() {
     var cur = modelKeys(pkgModel)
     pkgMap = rowMap(pkgMap, pkgModel, shown, pkgKey, cur)
@@ -676,13 +682,13 @@ Column {
           id: bigCount
           readonly property string target: Commons.I18n.formatNumber(view.total)
           readonly property bool pending: view.phase === "pending"
-          readonly property bool live: view.live && pending
+          readonly property bool live: view.live && pending && !Style.reduceMotion
           property string shown: target
           property int tick: 0
-          readonly property int ticks: 14
+          readonly property int ticks: 6
 
           function scramble() {
-            if (Style.reduceMotion || !view.initialized || !live) { scrambleTimer.stop(); shown = target; return }
+            if (!view.initialized || !live) { scrambleTimer.stop(); shown = target; return }
             tick = 0
             scrambleTimer.restart()
             step()
@@ -703,7 +709,7 @@ Column {
 
           Timer {
             id: scrambleTimer
-            interval: 45
+            interval: Style.duration(40)
             repeat: true
             onTriggered: {
               bigCount.tick++
@@ -1189,6 +1195,7 @@ Column {
       color: Util.alpha(view.fg, 0.08)
     }
     Rectangle {
+      anchors.left: parent.left
       height: parent.height
       radius: height / 2
       color: view.pluginTint
@@ -1356,7 +1363,7 @@ Column {
             foreground: pluginRow.st === "pending" ? view.fg : pluginRow.tint
             hoverColor: pluginRow.tint
             tooltipText: pluginRow.modelData.theme
-              ? strings.tn("themes.update", pluginRow.modelData.commits).arg(pluginRow.modelData.name).arg(Commons.I18n.formatNumber(pluginRow.modelData.commits))
+              ? view.themeTooltip(pluginRow.modelData.name, pluginRow.modelData.commits)
               : pluginRow.st === "failed" ? strings.t("ui.retry.install")
               : pluginRow.modelData.commits > 0 ? strings.tn("plugins.commits", pluginRow.modelData.commits).arg(Commons.I18n.formatNumber(pluginRow.modelData.commits))
               : strings.t("ui.install.update")

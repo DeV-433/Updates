@@ -149,11 +149,11 @@ Item {
     y: 0.5
     width: 4.5
     height: 4.5
-    scale: shown ? 1 : 0.4
+    scale: shown ? 1 : 0.96
     opacity: shown ? 1 : 0
     visible: opacity > 0
-    Behavior on scale { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
-    Behavior on opacity { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+    Behavior on scale { NumberAnimation { duration: Style.duration(dot.shown ? 180 : 120); easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { duration: Style.duration(dot.shown ? 180 : 120); easing.type: Easing.OutCubic } }
 
     // A Shape, not a rounded Rectangle: at this size the Rectangle comes out
     // blocky, while the curve renderer keeps it a clean anti-aliased circle.

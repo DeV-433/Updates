@@ -6,6 +6,8 @@ process.chdir(path.resolve(__dirname, '..'));
 const source = fs.readdirSync('.').filter(f => /\.(qml|js)$/.test(f))
   .map(f => fs.readFileSync(f, 'utf8')).join('\n');
 const keys = new Set([...source.matchAll(/\btn?\("([^"]+)"/g)].map(m => m[1]));
+const installer = fs.readFileSync('backend/update-plugins', 'utf8');
+for (const match of installer.matchAll(/\.\["([^"]+)"\]/g)) keys.add(match[1]);
 const en = require('../i18n/en.json');
 assert.deepEqual(keys, new Set(Object.keys(en)), 'unused or missing translation keys');
 const placeholders = text => (text.match(/%\d+|\|\|/g) || []).sort();

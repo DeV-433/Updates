@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export XDG_CACHE_HOME="$tmp/cache" XDG_STATE_HOME="$tmp/state"
+export OMARCHY_LANGUAGE_FILE="$tmp/language"
+echo en >"$OMARCHY_LANGUAGE_FILE"
 ln -s "$OMARCHY_PATH"/shell/{Commons,Ui,services,plugins} "$tmp/"
 cp -r i18n *.qml "$tmp/"
 mkdir "$tmp/backend"
@@ -27,8 +29,12 @@ done
 cat >"$tmp/shell.qml" <<'QML'
 import QtQuick
 import Quickshell
+import Quickshell.Io
+import qs.Commons as Commons
 
 ShellRoot {
+  FileView { id: language; path: Quickshell.env("OMARCHY_LANGUAGE_FILE") }
+  Commons.Translations { id: catalog; directory: Qt.resolvedUrl("i18n") }
   QtObject {
     id: bar
     property string position: "top"
@@ -67,7 +73,12 @@ ShellRoot {
       } else if (step === 3) {
         loader.active = false
         loader.active = true
+      } else if (step === 4) {
+        p.loadSystemState("checked\t1\nerror\tarch\nerror\taur")
+        if (p.errorMessage !== catalog.englishStrings["error.check"]) throw Error("Missing cached error")
+        language.setText("hi")
       } else {
+        if (catalog.language !== "hi" || p.errorMessage !== catalog.languageStrings["error.check"]) return
         console.log("BOOT_OK")
         Qt.quit()
       }

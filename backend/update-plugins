@@ -158,12 +158,30 @@ if [[ $kind == plugin ]] && (( ${#updated[@]} )); then
   timeout -k 5 30 omarchy-shell shell reloadPlugins >/dev/null 2>&1
 fi
 
-msg=
-if (( ${#failed[@]} )); then
-  msg="Failed: ${failed[*]}"
-elif (( ${#updated[@]} )); then
-  msg="Updated: ${updated[*]}"
-fi
-(( ${#stale[@]} == 0 )) || msg+=". Update list changed. Check again: ${stale[*]}"
-[[ -z $msg ]] || timeout -k 5 15 omarchy-notification-send "${kind^} updates" "$msg" >/dev/null 2>&1
+# This process outlives the panel. Resolve the current language at completion
+# with the same regional, base-language and English fallback as Translations.
+notify_result() {
+  local dir file code=en
+  local -a catalogs notice
+  dir="$(dirname "$0")/../i18n"
+  file=${OMARCHY_LANGUAGE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language}
+  if [[ -f $file ]]; then read -r code <"$file" || true; fi
+  [[ $code =~ ^[a-z]{2,3}(-[A-Za-z]{2})?$ ]] || code=en
+  catalogs=("$dir/en.json")
+  if [[ $code == *-* && -f $dir/${code%-*}.json ]]; then catalogs+=("$dir/${code%-*}.json"); fi
+  if [[ $code != en && -f $dir/$code.json ]]; then catalogs+=("$dir/$code.json"); fi
+
+  mapfile -t notice < <(jq -rs --arg kind "$kind" --arg updated "${updated[*]}" \
+    --arg failed "${failed[*]}" --arg stale "${stale[*]}" '
+    add |
+    (if $kind == "theme" then .["themes.available"] else .["plugins.available"] end),
+    (if $updated != "" then .["install.updated"] | sub("%1"; $updated) else empty end),
+    (if $failed != "" then .["install.failed"] | sub("%1"; $failed) else empty end),
+    (if $stale != "" then .["install.stale"] | sub("%1"; $stale) else empty end)
+  ' "${catalogs[@]}")
+  (( ${#notice[@]} >= 2 )) || return
+  local IFS=$'\n'
+  timeout -k 5 15 omarchy-notification-send --body-text "${notice[*]:1}" "${notice[0]}" >/dev/null 2>&1
+}
+notify_result
 (( ${#failed[@]} == 0 ))

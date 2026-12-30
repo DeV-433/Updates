@@ -59,10 +59,12 @@ if backend/review-plugin example HEAD; then exit 1; fi
 # An edit to an unrelated file would normally allow a fast-forward.
 echo edited >"$plugin/local"
 if backend/review-plugin example "$target"; then exit 1; fi
-stub omarchy-notification-send 'exit 0'
+export OMARCHY_LANGUAGE_FILE="$tmp/language"
+stub omarchy-notification-send 'printf "%s\n" "$@" >"$HOME/notification"'
 stub omarchy-shell 'touch "$HOME/reloaded"'
 stub omarchy-plugin-validate 'exit 0'
 if backend/update-plugins "example@$(git -C "$repo" rev-parse HEAD)@$(base)"; then exit 1; fi
+diff -u <(printf '%s\n' --body-text "Couldn’t update example" "Plugin updates") "$tmp/notification"
 grep -q $'\tblocked\t' "$tmp/cache/omarchy-updatecheck/plugins.tsv"
 grep -Fx edited "$plugin/local"
 git -C "$plugin" add local
@@ -170,7 +172,10 @@ reviewed=$(backend/review-plugin example "$selected" | jq -er .base)
 echo newer >>"$repo/Panel.qml"
 commit newer
 rm "$tmp/reloaded"
+echo ar-EG >"$OMARCHY_LANGUAGE_FILE"
 if backend/update-plugins "example@$selected@$reviewed" "other@$other_target@$(git -C "$other" rev-parse HEAD)"; then exit 1; fi
+diff -u <(printf '%s\n' --body-text "تم تحديث other" "تعذر تحديث example" \
+  "تغيّرت قائمة التحديثات. أعد البحث عن تحديثات example." "تحديثات الإضافات") "$tmp/notification"
 [[ $(git -C "$plugin" rev-parse HEAD) == "$before" ]]
 [[ $(git -C "$other" rev-parse HEAD) == "$other_target" && -e $tmp/reloaded ]]
 
@@ -419,7 +424,9 @@ if backend/update-plugins --themes "$pin"; then exit 1; fi
 [[ $(git -C "$theme" rev-parse HEAD) == "$theme_base" ]]
 backend/check-plugins >"$tmp/result"
 rm -f "$HOME/reloaded"
+echo hi >"$OMARCHY_LANGUAGE_FILE"
 backend/update-plugins --themes "example@$(git -C "$repo" rev-parse HEAD)@$theme_base"
+diff -u <(printf '%s\n' --body-text "example अपडेट हो गया" "थीम अपडेट") "$tmp/notification"
 [[ ! -e $HOME/reloaded && -f $theme/preview.png ]]
 grep -Fx white "$theme/colors.toml"
 if grep -q '^theme' "$tmp/cache/omarchy-updatecheck/plugins.tsv"; then exit 1; fi

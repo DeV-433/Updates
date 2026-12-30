@@ -33,7 +33,7 @@ STUB
 chmod +x "$tmp/backend/"*
 sed -i '$d' "$tmp/BarWidget.qml"
 cat >>"$tmp/BarWidget.qml" <<'QML'
-  UpdatesView { width: 440; ctl: root.panel; visible: false; LayoutMirroring.enabled: true; LayoutMirroring.childrenInherit: true }
+  UpdatesView { id: mirrored; width: 440; ctl: root.panel; visible: false; LayoutMirroring.enabled: true; LayoutMirroring.childrenInherit: true }
   Component.onCompleted: Qt.callLater(function() {
     var p = root.panel
     p.prepare()
@@ -130,7 +130,11 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     if (p.pluginChecking || p.captured.indexOf(strings.t("ui.check.incomplete")) < 0)
       throw Error("Unavailable plugin checker reported success")
     var markup = "<img src='https://example.invalid/test'>"
-    p.errorMessage = markup
+    const tooltip = mirrored.themeTooltip(markup, 2)
+    if (/[<>]/.test(tooltip) || !tooltip.includes("example.invalid") || !mirrored.themeTooltip("demo", 1).includes("demo"))
+      throw Error("Unsafe or missing theme tooltip")
+    p.systemCheckFailed = true
+    p.archError = markup
     p.notifyWhenDone = true
     p.maybeNotify()
     var i = p.captured.indexOf("--body-text")

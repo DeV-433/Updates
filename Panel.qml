@@ -16,7 +16,8 @@ Panel {
   property var hostWidget: null
   property bool checking: false
   property bool checked: false
-  property string errorMessage: ""
+  property bool systemCheckFailed: false
+  readonly property string errorMessage: systemCheckFailed ? strings.t("error.check") : ""
   property var updates: []
   property bool aurFailed: false
   property bool archFailed: false
@@ -466,7 +467,7 @@ Panel {
     if (checking || checkProc.running) return
     systemExit = null
     systemOutput = null
-    errorMessage = ""
+    systemCheckFailed = false
     archDone = false
     aurDone = false
     sysScanned = 0
@@ -515,7 +516,7 @@ Panel {
     const checkedAt = m ? checkedTime(m[1]) : 0
     if (!checkedAt) return
     updates = parse(raw)
-    errorMessage = archFailed && aurFailed ? strings.t("error.check") : ""
+    systemCheckFailed = archFailed && aurFailed
     checked = true
     lastCheckedMs = checkedAt
     if (updates.length) cachedLogStat.running = true
@@ -611,8 +612,8 @@ Panel {
     if (!checking || systemExit === null || systemOutput === null) return
     var rows = parse(systemOutput)
     systemOutput = null
-    if (systemExit !== 0) {
-      errorMessage = strings.t("error.check")
+    systemCheckFailed = systemExit !== 0
+    if (systemCheckFailed) {
       updates = []
     } else {
       updates = rows
