@@ -1,0 +1,22 @@
+#!/bin/bash
+# Only the first online widget for this user and boot should start a check.
+set -eu
+
+dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-updatecheck"
+mkdir -p -m 700 -- "$dir"
+[[ -O $dir && ! -L $dir ]]
+
+# Lock the directory so the marker can be replaced atomically under the lock.
+exec 9<"$dir"
+flock 9
+marker="$dir/boot-id"
+[[ ! -L $marker && ( ! -e $marker || -f $marker ) ]]
+read -r boot_id </proc/sys/kernel/random/boot_id
+if [[ -f $marker ]] && read -r previous <"$marker" && [[ $previous == "$boot_id" ]]; then
+  exit 1
+fi
+
+tmp=$(mktemp -- "$marker.XXXXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+printf '%s\n' "$boot_id" >"$tmp"
+mv -fT -- "$tmp" "$marker"

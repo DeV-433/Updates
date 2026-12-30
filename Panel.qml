@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Networking
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -177,6 +178,7 @@ Panel {
       pluginUpdates = []
       pluginCheckedMs = 0
       pluginCheckFailed = true
+      pluginStateSeen = true
       return
     }
     if (!partial && raw === pluginStateRaw) return
@@ -429,6 +431,36 @@ Panel {
   readonly property bool pluginsIncomplete: pluginCheckFailed || pluginErrors.length > 0
   readonly property bool incomplete: aurFailed || archFailed || pluginsIncomplete
 
+  // Wait for the live bar, initial cache and full internet access. The bar
+  // injects settings just after attaching, so defer the decision one turn.
+  Process {
+    id: bootClaim
+    command: [root.backendPath("claim-boot-check")]
+    property bool requested: false
+    property bool granted: false
+    readonly property bool ready: !!root.bar && root.setting("checkOnBoot", true)
+      && Networking.connectivity === NetworkConnectivity.Full
+      && root.pluginStateSeen && !root.pluginBusy && !root.reviewing
+      && !root.checking && !root.pluginChecking
+    onReadyChanged: if (ready && (!requested || granted)) Qt.callLater(requestCheck)
+    function requestCheck() {
+      if (!ready) return
+      if (granted) {
+        granted = false
+        root.check()
+      } else if (!requested) {
+        requested = true
+        running = true
+      }
+    }
+    onExited: function(code) {
+      // A manual check started in the meantime also satisfies this request.
+      if (code !== 0 || root.checking || root.pluginChecking) return
+      granted = true
+      requestCheck()
+    }
+  }
+
   function check() {
     checkPlugins()
     if (checking || checkProc.running) return
@@ -606,6 +638,9 @@ Panel {
     id: systemState
     path: root.systemStatePath
     printErrors: false
+    // Another monitor's widget may have won the boot check.
+    watchChanges: true
+    onFileChanged: reload()
     onLoaded: root.loadSystemState(text())
   }
 

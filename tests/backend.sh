@@ -4,8 +4,22 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-export HOME="$tmp" XDG_CACHE_HOME="$tmp/cache" PATH="$tmp/bin:$PATH"
+export HOME="$tmp" XDG_CACHE_HOME="$tmp/cache" XDG_STATE_HOME="$tmp/state" PATH="$tmp/bin:$PATH"
 mkdir "$tmp/bin"
+
+# Concurrent bars share one check, including after a logout or shell reload.
+for i in {1..8}; do
+  (if backend/claim-boot-check; then echo "$i" >>"$tmp/winners"; fi) &
+done
+wait
+[[ $(wc -l <"$tmp/winners") == 1 ]]
+marker="$XDG_STATE_HOME/omarchy-updatecheck/boot-id"
+cmp "$marker" /proc/sys/kernel/random/boot_id
+if backend/claim-boot-check; then exit 1; fi
+echo previous-boot >"$marker"
+backend/claim-boot-check
+cmp "$marker" /proc/sys/kernel/random/boot_id
+
 stub() {
   printf '#!/bin/bash\n%s\n' "$2" >"$tmp/bin/$1"
   chmod +x "$tmp/bin/$1"

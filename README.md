@@ -21,6 +21,15 @@ is the right side.
 
 ## Check for updates
 
+Updates checks system packages, plugins, and themes once per boot, as soon as
+the bar is running and NetworkManager reports full internet access. The check
+runs silently and updates the bar icon. Reconnecting or reloading the shell
+won’t trigger another boot check. Nothing is installed automatically.
+
+To turn off the boot check, run
+`omarchy bar set io.github.devanshu.updatecheck checkOnBoot false --json`.
+Use `true` to turn it back on.
+
 Click the layers icon, then select **Check** or press `R`. System, plugin, and
 theme checks run in parallel. You can browse packages as soon as the system
 check finishes, even while plugins and themes are still being checked.
@@ -126,7 +135,8 @@ Omarchy install.
 The interface includes English, Hindi and Arabic. Run `bash tests/backend.sh`
 for offline regression tests, `node tests/catalog.cjs`
 to check the translations and animation settings, and `bash tests/widget.sh`
-on Omarchy to exercise the widget in an isolated preview. Run
+on Omarchy to exercise the widget in an isolated preview. Run `bash tests/boot.sh`
+to simulate going online and reloading the widget without network requests, and
 `bash tests/language.sh` to verify live language switching and RTL mirroring.
 
 English strings live in `i18n/en.json`. Add a sibling catalog named for an
