@@ -23,9 +23,6 @@ Item {
   property var exitCode: null
   property var output: null
   readonly property bool loading: exitCode === null || output === null
-  readonly property color accentColor: Commons.Color.accent
-  readonly property color greenColor: ctl.paletteColor("green", accentColor)
-  readonly property color redColor: ctl.paletteColor("red", Commons.Color.urgent)
   property var files: []
   readonly property var lines: {
     if (summary) return approvals.map(a => a.id + "\n" + a.target + "\n")
@@ -105,6 +102,11 @@ Item {
     list.positionViewAtBeginning()
   }
 
+  component ReviewButton: Button {
+    foreground: review.ctl.foreground
+    accent: review.ctl.accentTint
+  }
+
   component Label: Text {
     width: parent.width
     font.family: Style.font.family
@@ -121,7 +123,7 @@ Item {
     Label {
       font.bold: true
       font.pixelSize: Style.font.body
-      color: Commons.Color.accent
+      color: review.ctl.accentTint
       text: review.summary ? strings.t("review.approved")
         : strings.t("review.title")
     }
@@ -133,7 +135,7 @@ Item {
     Label {
       text: strings.t("review.warning")
       wrapMode: Text.Wrap
-      color: Commons.Color.warning
+      color: review.ctl.warningTint
     }
   }
   ListView {
@@ -158,9 +160,9 @@ Item {
       bottomPadding: topPadding
       horizontalAlignment: Text.AlignLeft
       text: font.bold ? (line.folded ? "▸ " : "▾ ") + line.title : line
-      color: font.bold || text.startsWith("@@") ? review.accentColor
-        : text.startsWith("+") ? review.greenColor
-        : text.startsWith("-") ? review.redColor
+      color: font.bold || text.startsWith("@@") ? review.ctl.accentTint
+        : text.startsWith("+") ? review.ctl.successTint
+        : text.startsWith("-") ? review.ctl.dangerTint
         : review.ctl.foreground
       MouseArea {
         anchors.fill: parent
@@ -184,15 +186,15 @@ Item {
     width: parent.width
     anchors.bottom: parent.bottom
     spacing: Style.space(6)
-    Button { id: cancel; text: strings.t("review.cancel"); onClicked: review.cancelled() }
-    Button {
+    ReviewButton { id: cancel; text: strings.t("review.cancel"); onClicked: review.cancelled() }
+    ReviewButton {
       id: skip
       visible: review.batch && !review.summary
       enabled: !review.loading
       text: strings.t("review.skip")
       onClicked: review.decide(false)
     }
-    Button {
+    ReviewButton {
       width: parent.width - cancel.width - parent.spacing - (skip.visible ? skip.width + parent.spacing : 0)
       bordered: true
       enabled: !clickGuard.running && (review.summary || !!review.result)

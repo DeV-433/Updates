@@ -96,6 +96,41 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     var parsedMany = p.parse(many.join("\n"))
     if (parsedMany.length !== 2000 || !p.aurFailed || p.aurError !== "late-error")
       throw Error("Error line after update cap was dropped")
+    // Bound uses a light popup over a dark bar. Exercise both surfaces in this
+    // isolated preview, including re-binding when the popup turns dark.
+    const colors = Commons.Color
+    const saved = colors.shellValues
+    const palette = 'foreground = "#fff6e4"\naccent = "#ffce00"\ncyan = "#00e8d4"\nmagenta = "#ff9eb5"\n'
+      + 'green = "#a5d65a"\nyellow = "#ffce00"\nred = "#ff7a59"'
+    colors.loadColors(palette)
+    p.parsePalette(palette)
+    colors.shellValues = { "bar.text": "#fff6e4", "popups.background": "#fff6e4", "popups.text": "#002731" }
+    if (String(mirrored.fg) !== "#002731") throw Error("Popup used bar text")
+    function checkContrast() {
+      const row = Util.mix(Util.mix(p.surface, mirrored.fg, 0.03), mirrored.fg, 0.025)
+      for (const text of [mirrored.fg, mirrored.muted, p.repoColor("omarchy"), p.repoColor("arch"),
+                          p.repoColor("aur"), mirrored.pluginTint, mirrored.themeTint,
+                          mirrored.warn, mirrored.danger, p.successTint]) {
+        for (const bg of [p.surface, row]) {
+          const a = Util.luminance(bg) + 0.05, b = Util.luminance(text) + 0.05
+          if (Math.max(a / b, b / a) < 4.5) throw Error("Faint text " + text + " on " + bg)
+        }
+      }
+    }
+    checkContrast()
+    colors.shellValues = { "popups.background": "#002731", "popups.text": "#fff6e4" }
+    if (String(mirrored.fg) !== "#fff6e4" || String(p.repoColor("omarchy")) !== "#ffce00")
+      throw Error("Readable dark popup palette changed")
+    checkContrast()
+    // Low contrast popup text with a usable global foreground, then without one.
+    colors.foreground = "#1c2d28"
+    colors.shellValues = { "popups.background": "#dfe4c4", "popups.text": "#5e81ac" }
+    if (String(mirrored.fg) !== "#1c2d28") throw Error("Ignored readable theme fallback")
+    checkContrast()
+    colors.foreground = "#c5003c"
+    colors.shellValues = { "popups.background": "#0f0508", "popups.text": "#c5003c" }
+    checkContrast()
+    colors.shellValues = saved
     // Unchanged colors.toml must keep the same palette object reference.
     p.parsePalette('accent = "#112233"\nblue = "#445566"\n')
     var palRef = p.palette

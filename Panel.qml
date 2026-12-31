@@ -229,7 +229,6 @@ Panel {
     if (recoverProc.running || checkPluginsProc.running) { pluginRecoverPending = true; return }
     recoverProc.running = true
   }
-  readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
 
   // Per-repo counts, worked out once per result rather than in every binding
   // that shows one.
@@ -528,9 +527,41 @@ Panel {
     root.close()
   }
 
-  // The shell only exposes foreground/accent/urgent/muted, so read the theme's
-  // palette straight from its colors.toml. Re-read on every open so a theme
-  // switch shows up. Only #rrggbb values are accepted.
+  // Some themes invert the bar and popup, or supply faint popup text.
+  readonly property color surface: Util.alpha(Commons.Color.popups.background, 1)
+  function contrast(a, b) {
+    const x = Util.luminance(a) + 0.05, y = Util.luminance(b) + 0.05
+    return Math.max(x / y, y / x)
+  }
+  readonly property color foreground: {
+    const text = Commons.Color.popups.text
+    if (text.a === 1 && contrast(text, surface) >= 4.5) return text
+    if (contrast(Commons.Color.foreground, surface) >= 4.5) return Commons.Color.foreground
+    const black = Qt.color("black"), white = Qt.color("white")
+    const edge = contrast(black, surface) > contrast(white, surface) ? black : white
+    return readable(Util.alpha(text, 1), edge, surface)
+  }
+
+  // Account for the list fill and alternate row stripe when choosing small
+  // text colors. Compute each tint once per palette, outside the delegates.
+  readonly property color rowSurface: Util.mix(Util.mix(surface, foreground, 0.03), foreground, 0.025)
+  function readable(base, fallback, background) {
+    for (let step = 0; step < 10; step++) {
+      const tint = step === 0 ? base : Util.mix(base, fallback, step / 10)
+      if (contrast(tint, background) >= 4.5 && contrast(tint, surface) >= 4.5) return tint
+    }
+    return fallback
+  }
+  function popupTint(value) {
+    return readable(typeof value === "string" ? Qt.color(value) : value, foreground, rowSurface)
+  }
+  readonly property color mutedTint: popupTint(Util.mix(surface, foreground, 0.72))
+  readonly property color accentTint: popupTint(Commons.Color.accent)
+  readonly property color warningTint: popupTint(Commons.Color.warning)
+  readonly property color dangerTint: popupTint(Commons.Color.urgent)
+  readonly property color successTint: popupTint(palette.green || Commons.Color.accent)
+
+  // Additional named colors for distinguishing sources come from colors.toml.
   property var palette: ({})
   // Omarchy takes the accent; Arch and AUR each take whichever of their
   // candidate colors stands furthest from the ones already used, so the three
@@ -555,18 +586,15 @@ Panel {
     return best
   }
   readonly property var repoColors: {
-    var omarchy = palette.accent || ""
-    var used = omarchy ? [omarchy] : []
+    var omarchy = String(Commons.Color.accent)
+    var used = [omarchy]
     var arch = pickDistinct(["magenta", "blue", "cyan"], used)
     if (arch) used.push(arch)
     var aur = pickDistinct(["green", "yellow", "orange"], used)
-    return { omarchy: omarchy, arch: arch, aur: aur }
+    return { omarchy: accentTint, arch: arch ? popupTint(arch) : accentTint,
+             aur: aur ? popupTint(aur) : dangerTint }
   }
-  function repoColor(src) {
-    var v = repoColors[src]
-    return v ? v : (src === "aur" ? Commons.Color.urgent : Commons.Color.accent)
-  }
-  function paletteColor(key, fallback) { return palette[key] ? palette[key] : fallback }
+  function repoColor(src) { return repoColors[src] || accentTint }
   property string paletteRaw: "\u0000"
   function parsePalette(raw) {
     raw = String(raw)
@@ -593,6 +621,7 @@ Panel {
     path: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/colors.toml"
     printErrors: false
     onLoaded: root.parsePalette(text())
+    onLoadFailed: root.parsePalette("")
   }
 
   function sourceLabel(s) { return s === "aur" ? "AUR" : s === "omarchy" ? "Omarchy" : "Arch" }

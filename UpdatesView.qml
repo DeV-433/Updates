@@ -38,20 +38,24 @@ Column {
     : showLocal ? ctl.pluginUpdates
     : ctl.pluginUpdates.filter(function(p) { return !ctl.isLocal(p) })
 
-  readonly property color fg: ctl ? ctl.foreground : Commons.Color.foreground
-  readonly property color muted: Util.alpha(fg, 0.72)
-  readonly property color urgent: Commons.Color.urgent
-  readonly property color warn: Commons.Color.warning
-  // Failures read as red, distinct from the yellow AUR/warning tones.
-  readonly property color danger: ctl ? ctl.paletteColor("red", urgent) : urgent
-  readonly property color pluginTint: ctl ? ctl.paletteColor("cyan", Commons.Color.accent) : Commons.Color.accent
-
+  readonly property color fg: ctl ? ctl.foreground : Commons.Color.popups.text
+  readonly property color muted: ctl ? ctl.mutedTint : Util.alpha(fg, 0.72)
+  readonly property color accentTint: ctl ? ctl.accentTint : fg
+  readonly property color warn: ctl ? ctl.warningTint : fg
+  readonly property color danger: ctl ? ctl.dangerTint : fg
+  readonly property color pluginTint: ctl ? ctl.popupTint(Commons.Color.cyan) : fg
   readonly property color themeTint: {
     if (!ctl) return fg
-    const cyan = ctl.paletteColor("cyan", "")
-    const magenta = ctl.paletteColor("magenta", "")
-    if (magenta && (!cyan || ctl.colorDistance(cyan, magenta) > 90)) return magenta
-    return ctl.pickDistinct(["magenta", "orange", "yellow", "blue"], [String(pluginTint)]) || fg
+    const cyan = String(Commons.Color.cyan)
+    const magenta = String(Commons.Color.magenta)
+    const raw = ctl.colorDistance(cyan, magenta) > 90 ? magenta
+      : ctl.pickDistinct(["magenta", "orange", "yellow", "blue"], [cyan])
+    return raw ? ctl.popupTint(raw) : fg
+  }
+
+  component PopupButton: Button {
+    foreground: view.fg
+    accent: view.accentTint
   }
 
   // Index in `to` where it starts to differ from `from`, backed up to the
@@ -95,7 +99,7 @@ Column {
       textFormat: Text.PlainText
       id: arrow
       text: Commons.I18n.rightToLeft ? "󰁍" : "󰁔"
-      color: Util.alpha(pair.tint, 0.7)
+      color: pair.tint
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
     }
@@ -108,7 +112,7 @@ Column {
         width: Math.min(implicitWidth, Math.max(0, pair.budget - oldVersion.width - change.width))
         elide: Text.ElideLeft
         text: pair.to.slice(0, pair.split)
-        color: Util.alpha(view.fg, 0.75)
+        color: view.muted
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
       }
@@ -348,10 +352,9 @@ Column {
     : !ctl.checked ? "idle"
     : total === 0 ? "clean" : "pending"
 
-  readonly property color phaseColor: phase === "pending" ? Commons.Color.accent
-    : phase === "clean" ? (ctl ? ctl.paletteColor("green", Commons.Color.accent) : Commons.Color.accent)
+  readonly property color phaseColor: phase === "pending" || phase === "checking" ? accentTint
+    : phase === "clean" ? ctl.successTint
     : phase === "error" ? danger
-    : phase === "checking" ? Commons.Color.accent
     : muted
 
   readonly property var shown: {
@@ -525,14 +528,13 @@ Column {
         // The checking hero already lists the sources, so keep the last check
         // time here while a new one runs.
         text: view.ago !== "" ? view.ago : strings.t("ui.arch.omarchy.aur.plugins")
-        color: view.fg
-        opacity: 0.7
+        color: view.muted
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
       }
     }
 
-    Button {
+    PopupButton {
       id: refreshButton
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
@@ -755,17 +757,16 @@ Column {
             readonly property int n: view.ctl ? view.ctl.count(modelData) : 0
             readonly property color tint: view.ctl ? view.ctl.repoColor(modelData) : view.fg
             readonly property bool selected: view.filter === modelData
-            readonly property bool dimmed: view.filter !== "all" && !selected
+            readonly property bool dimmed: n === 0 || (view.filter !== "all" && !selected)
             width: legend.width
             height: Style.space(22)
             radius: view.radius
             color: selected ? Util.alpha(tint, 0.14) : legendMouse.containsMouse && n > 0 ? Util.alpha(tint, 0.07) : "transparent"
-            opacity: n === 0 ? 0.35 : dimmed ? 0.45 : 1
             Behavior on color { ColorAnimation { duration: Style.duration(120) } }
-            Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
 
             Rectangle {
               id: dot
+              opacity: legendRow.dimmed ? 0.65 : 1
               anchors.left: parent.left
               anchors.leftMargin: Style.space(8)
               anchors.verticalCenter: parent.verticalCenter
@@ -780,7 +781,7 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText
               text: view.ctl ? view.ctl.sourceLabel(legendRow.modelData) : ""
-              color: view.fg
+              color: legendRow.dimmed ? view.muted : view.fg
               font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
               font.bold: legendRow.selected
@@ -791,7 +792,7 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText
               text: Commons.I18n.formatNumber(legendRow.n)
-              color: legendRow.tint
+              color: legendRow.dimmed ? view.muted : legendRow.tint
               font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
               font.bold: true
@@ -831,7 +832,7 @@ Column {
       width: view.sweepWidth
       height: parent.height
       radius: height / 2
-      color: Commons.Color.accent
+      color: view.accentTint
     }
 
     // Segments fill the bar exactly: a small repo keeps a minimum width that
@@ -945,7 +946,7 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       text: strings.t("ui.show.all")
-      color: filterMouse.containsMouse ? Commons.Color.accent : view.muted
+      color: filterMouse.containsMouse ? view.accentTint : view.muted
       Behavior on color { ColorAnimation { duration: Style.duration(120) } }
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
@@ -1067,11 +1068,19 @@ Column {
   }
 
   // ── Footer ────────────────────────────────────────────────────────────
-  Button {
+  PopupButton {
     width: parent.width
     visible: view.phase === "pending"
     bordered: true
-    selected: true
+    // A selected Button forces the theme's selected text onto its own fill.
+    // Fall back to the normal bordered button if that pair is too faint.
+    selected: {
+      if (!view.ctl) return false
+      const text = Style.selectedStateColor(view.fg, view.accentTint)
+      const custom = Commons.Color.controlFill("selected")
+      const fills = custom ? custom.colors : [Style.selectedFillFor(view.fg, view.accentTint)]
+      return fills.every(fill => view.ctl.contrast(text, Util.mix(view.ctl.surface, fill, fill.a)) >= 4.5)
+    }
     iconText: "󰇚"
     text: view.filter !== "all"
       ? strings.tn("system.all", view.total).arg(Commons.I18n.formatNumber(view.total))
@@ -1105,7 +1114,7 @@ Column {
       : status === "idle" ? "󰐱" : status === "pending" ? "󰇚" : "󰗡"
     color: status === "checking" || status === "pending" ? view.pluginTint
       : status === "failed" ? view.warn
-      : status === "clean" && view.ctl ? view.ctl.paletteColor("green", Commons.Color.accent) : view.muted
+      : status === "clean" && view.ctl ? view.ctl.successTint : view.muted
     font.family: Style.font.family
     font.pixelSize: Style.font.caption
     RotationAnimator on rotation {
@@ -1175,8 +1184,8 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       visible: pluginSection.hidden > 0
       iconText: view.showLocal ? "󰈉" : "󰈈"
-      foreground: view.showLocal ? Commons.Color.accent : view.muted
-      hoverColor: Commons.Color.accent
+      foreground: view.showLocal ? view.accentTint : view.muted
+      hoverColor: view.accentTint
       tooltipText: view.showLocal
         ? strings.t("plugins.hide")
         : strings.t("plugins.show")
@@ -1411,7 +1420,7 @@ Column {
     readonly property real buttonWidth: view.ctl && view.ctl.visiblePluginCount && view.ctl.themeCount
       && Math.max(reviewButton.implicitWidth, themeButton.implicitWidth) <= half ? half : width
 
-    Button {
+    PopupButton {
       id: reviewButton
       width: actions.buttonWidth
       visible: !!view.ctl && view.ctl.visiblePluginCount > 0
@@ -1427,7 +1436,7 @@ Column {
       onClicked: if (view.ctl) view.ctl.reviewPlugins(view.ctl.pluginUpdatable)
     }
 
-    Button {
+    PopupButton {
       id: themeButton
       width: actions.buttonWidth
       readonly property int remaining: view.ctl ? view.ctl.themeUpdatable.length : 0
