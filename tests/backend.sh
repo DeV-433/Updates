@@ -33,6 +33,28 @@ backend/check-updates >"$tmp/result"
 grep -Fx $'error\taur\toffline' "$tmp/result"
 grep -Fx $'error\taur\toffline' "$tmp/cache/omarchy-updatecheck/system.tsv"
 
+# Classify a batch using the synced database, then its fallback. An empty
+# repo list must still produce Arch rows. Preserve versions and cache order.
+stub checkupdates 'printf "%s\n" "linux 1 -> 2" "demo 1:2-1 -> 1:3-1" "ignore this"'
+stub yay 'exit 1'
+stub pacman '
+if [[ $* == *--dbpath* ]]; then
+  [[ $MODE == synced ]] || exit 1
+  echo demo
+elif [[ $MODE == fallback ]]; then echo linux
+fi'
+for mode in synced fallback empty; do
+  MODE=$mode backend/check-updates >"$tmp/result"
+  first=arch second=arch
+  [[ $mode == synced ]] && second=omarchy
+  [[ $mode == fallback ]] && first=omarchy
+  printf '%s\tlinux\t1\t2\n%s\tdemo\t1:2-1\t1:3-1\n' "$first" "$second" >"$tmp/rows"
+  diff -u "$tmp/rows" <(tail -n +2 "$tmp/cache/omarchy-updatecheck/system.tsv")
+  diff -u <(cat "$tmp/rows"; printf 'done\tarch\ndone\taur\n') "$tmp/result"
+done
+rm "$tmp/bin/pacman"
+stub checkupdates 'exit 2'
+
 repo=$tmp/upstream
 plugin=$HOME/.config/omarchy/plugins/example
 git init -q "$repo"
@@ -447,3 +469,28 @@ if grep -Eq $'^theme\t|^error\t.*\ttheme$' "$tmp/result"; then exit 1; fi
 git -C "$theme" switch -q --detach
 backend/check-plugins >"$tmp/result"
 grep -Fx $'error\texample\texample\ttheme' "$tmp/result"
+
+# Hold eight themes until all are running. This can only finish promptly
+# when the three plugin workers return their slots to the shared pool.
+pool="$tmp/pool"
+mkdir -p "$pool/.config/omarchy/plugins"/p{1..3}/.git "$pool/.config/omarchy/themes"/t{1..8}/.git
+stub git '
+case "$*" in
+  *" for-each-ref "*) printf "origin\trefs/heads/main\n" ;;
+  *" rev-parse "*) printf "%040d\n" 1 1 ;;
+  *"/themes/"*" fetch "*)
+    touch "$HOME/started-$$"
+    for ((i=0; i<150; i++)); do
+      started=("$HOME"/started-*)
+      (( ${#started[@]} == 8 )) && exit 0
+      sleep 0.02
+    done
+    touch "$HOME/stalled"
+    exit 1 ;;
+  *" fetch "*) exit 0 ;;
+  *) exit 1 ;;
+esac'
+HOME="$pool" XDG_CACHE_HOME="$pool/cache" backend/check-plugins >"$tmp/result"
+[[ ! -e $pool/stalled && $(grep -c '^done' "$tmp/result") == 11 ]]
+grep -Fx $'ready\tplugin' "$tmp/result"
+[[ $(wc -l <"$pool/cache/omarchy-updatecheck/plugins.tsv") == 1 ]]

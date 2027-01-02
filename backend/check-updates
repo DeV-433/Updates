@@ -137,21 +137,23 @@ fi
 # Exit 0 = updates, 2 = none, anything else = failure.
 if (( locked )); then
   CHECKUPDATES_DB="$db" query "$tmpdir/arch" "$errfile" 120 checkupdates --nocolor; rc=$?
-  out=$(<"$tmpdir/arch")
   if (( rc == 0 || rc == 2 )); then
     ok=1
     # Classify against the db checkupdates just synced, so packages new to the
     # omarchy repo aren't labelled Arch; fall back to the system db.
-    declare -A omarchy_pkgs
-    if [[ -n $out ]]; then
-      repo=$(pacman -Slq omarchy --dbpath "$db" 2>/dev/null) || repo=$(pacman -Slq omarchy 2>/dev/null)
-      while read -r name; do [[ -n $name ]] && omarchy_pkgs[$name]=1; done <<<"$repo"
+    if [[ -s $tmpdir/arch ]]; then
+      pacman -Slq omarchy --dbpath "$db" >"$tmpdir/repo" 2>/dev/null ||
+        pacman -Slq omarchy >"$tmpdir/repo" 2>/dev/null
+      # Join both files in one pass and send the rows as one batch. Test
+      # the filename because the fallback repository list may be empty.
+      rows=$(LC_ALL=C awk '
+        FILENAME == ARGV[1] { omarchy[$1] = 1; next }
+        NF >= 4 && $3 == "->" {
+          printf "%s\t%s\t%s\t%s\n", ($1 in omarchy ? "omarchy" : "arch"), $1, $2, $4
+        }
+      ' "$tmpdir/repo" "$tmpdir/arch") || exit 1
+      [[ -z $rows ]] || emit "$rows"
     fi
-    while read -r name old arrow new _; do
-      [[ -z ${name:-} || $arrow != "->" || -z ${new:-} ]] && continue
-      if [[ -n ${omarchy_pkgs[$name]:-} ]]; then src=omarchy; else src=arch; fi
-      emit "$src"$'\t'"$name"$'\t'"$old"$'\t'"$new"
-    done <<<"$out"
   else
     if (( rc == 124 )); then reason="Timed out reaching the mirrors"
     else reason=$(first_reason "$errfile" "==> " "ERROR: "); fi

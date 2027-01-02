@@ -478,9 +478,9 @@ Panel {
   // Output is untrusted: cap the count and field lengths, and every Text
   // below is PlainText.
   function parse(raw) {
-    var out = []
+    var keys = [], byKey = Object.create(null), rank = sourceRank
     var lines = String(raw).split("\n")
-    var aurBad = false, archBad = false, seen = new Set()
+    var aurBad = false, archBad = false
     for (var i = 0; i < lines.length; i++) {
       var f = lines[i].split("\t")
       if (f.length >= 2 && f[0] === "error") {
@@ -489,22 +489,32 @@ Panel {
         else if (f[1] === "arch") { archBad = true; archError = why }
         continue
       }
-      if (out.length >= 2000 || f.length !== 4 || (f[0] !== "arch" && f[0] !== "omarchy" && f[0] !== "aur")) continue
+      if (keys.length >= 2000 || f.length !== 4 || (f[0] !== "arch" && f[0] !== "omarchy" && f[0] !== "aur")) continue
       var name = f[1].slice(0, 100)
-      var key = f[0] + "/" + name
-      if (!name || seen.has(key)) continue
-      seen.add(key)
-      out.push({ source: f[0], name: name, from: f[2].slice(0, 60), to: f[3].slice(0, 60) })
+      // Prefix with the source rank so the native string sort can order
+      // both fields without calling a JS comparator for each comparison.
+      var key = rank[f[0]] + "/" + name
+      if (!name || byKey[key]) continue
+      keys.push(key)
+      byKey[key] = { source: f[0], name: name, from: f[2].slice(0, 60), to: f[3].slice(0, 60) }
     }
     aurFailed = aurBad
     archFailed = archBad
     if (!aurBad) aurError = ""
     if (!archBad) archError = ""
-    var rank = sourceRank
-    out.sort(function(a, b) {
-      return rank[a.source] - rank[b.source] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-    })
-    return out
+    keys.sort()
+    // Leave the live list alone when only the timestamp or errors changed.
+    var previous = updates, same = previous.length === keys.length
+    for (var j = 0; j < keys.length; j++) {
+      var row = byKey[keys[j]]
+      if (same) {
+        var old = previous[j]
+        same = row.source === old.source && row.name === old.name
+          && row.from === old.from && row.to === old.to
+      }
+      keys[j] = row
+    }
+    return same ? previous : keys
   }
 
   // The saved result of the last check, so a shell reload (which
@@ -514,7 +524,8 @@ Panel {
     var m = String(raw).match(/^checked\t(\d+)$/m)
     const checkedAt = m ? checkedTime(m[1]) : 0
     if (!checkedAt) return
-    updates = parse(raw)
+    var rows = parse(raw)
+    if (rows !== updates) updates = rows
     systemCheckFailed = archFailed && aurFailed
     checked = true
     lastCheckedMs = checkedAt
@@ -645,7 +656,7 @@ Panel {
     if (systemCheckFailed) {
       updates = []
     } else {
-      updates = rows
+      if (rows !== updates) updates = rows
       checked = true
       lastCheckedMs = Date.now()
       nowMs = lastCheckedMs

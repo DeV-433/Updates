@@ -31,6 +31,7 @@ fi
 jq -nc --arg tip "$2" '{base:("c" * ($tip|length)),target:$tip,diff:"diff --git a/Panel.qml b/Panel.qml\n--- a/Panel.qml\n+++ b/Panel.qml\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/second b/second\n@@ -0,0 +1 @@\n+keep\n"}'
 STUB
 chmod +x "$tmp/backend/"*
+sed -i '/^  id: view$/a\  readonly property var testPackages: pkgModel\n  readonly property var testPlugins: pluginModel' "$tmp/UpdatesView.qml"
 sed -i '$d' "$tmp/BarWidget.qml"
 cat >>"$tmp/BarWidget.qml" <<'QML'
   UpdatesView { id: mirrored; width: 440; ctl: root.panel; visible: false; LayoutMirroring.enabled: true; LayoutMirroring.childrenInherit: true }
@@ -96,6 +97,37 @@ cat >>"$tmp/BarWidget.qml" <<'QML'
     var parsedMany = p.parse(many.join("\n"))
     if (parsedMany.length !== 2000 || !p.aurFailed || p.aurError !== "late-error")
       throw Error("Error line after update cap was dropped")
+    // Same rows in a different order must keep the live model and map,
+    // while diagnostics, version changes and repo filters still take effect.
+    var batch = ["aur\tz\t1\t2", "arch\tb\t1\t2", "arch\ta\t1\t2", "omarchy\ta\t1\t2"]
+    p.loadSystemState("checked\t5\n" + batch.join("\n"))
+    var rows = p.updates, lookup = mirrored.pkgMap
+    function keys(model) {
+      var out = []
+      for (var j = 0; j < model.count; j++) out.push(model.get(j).key)
+      return out.join(",")
+    }
+    var all = "omarchy/a,arch/a,arch/b,aur/z"
+    if (keys(mirrored.testPackages) !== all) throw Error("Incorrect package sort")
+    p.loadSystemState("checked\t6\n" + batch.reverse().join("\n") + "\nerror\taur\toffline")
+    if (rows !== p.updates || lookup !== mirrored.pkgMap || !p.aurFailed || p.lastCheckedMs !== 6000)
+      throw Error("Unchanged results rebuilt the list or lost the diagnostic")
+    mirrored.filterKey("2")
+    if (keys(mirrored.testPackages) !== "arch/a,arch/b" || lookup !== mirrored.pkgMap)
+      throw Error("Filter lost rows or rebuilt the lookup")
+    p.loadSystemState("checked\t7\narch\ta\t2\t3\naur\tz\t1\t2")
+    if (keys(mirrored.testPackages) !== "arch/a" || mirrored.pkgMap["arch/a"].to !== "3"
+        || !mirrored.pkgMap["arch/b"] || p.aurFailed) throw Error("Stale version or missing fading row")
+    p.loadSystemState("checked\t8\naur\tz\t1\t2")
+    if (mirrored.filter !== "all" || keys(mirrored.testPackages) !== "aur/z") throw Error("Filter fallback failed")
+    p.parsePlugins(theme + "\n" + row + "\t" + "a".repeat(40))
+    if (keys(mirrored.testPlugins) !== "theme:demo,demo") throw Error("Missing same-name plugin")
+    p.parsePlugins(row.replace("pending", "blocked") + "\t" + "a".repeat(40) + "\n" + theme)
+    if (keys(mirrored.testPlugins) !== "theme:demo") throw Error("Local row still visible")
+    mirrored.showLocal = true
+    if (keys(mirrored.testPlugins) !== "demo,theme:demo") throw Error("Local row not restored")
+    mirrored.showLocal = false
+    p.parsePlugins("checked\t8")
     // Bound uses a light popup over a dark bar. Exercise both surfaces in this
     // isolated preview, including re-binding when the popup turns dark.
     const colors = Commons.Color

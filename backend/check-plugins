@@ -115,8 +115,7 @@ tmp=$(mktemp "$STATE.XXXXXX") || exit 1
 work=$(mktemp -d) || { rm -f "$tmp"; exit 1; }
 trap 'rm -f "$tmp"; rm -rf "$work"' EXIT
 
-# Reserve workers for each source so a slow plugin remote cannot queue
-# every theme behind it. Publish the first complete group to stdout only.
+# Share the worker limit across both groups.
 MAX_JOBS=8
 plugins=() themes=()
 # Only emit IDs the panel and installer accept. A directory name with
@@ -128,38 +127,55 @@ done
 for dir in "$HOME/.config/omarchy/themes"/*; do
   [[ ! -L $dir && -d $dir/.git && ${dir##*/} =~ ^[a-zA-Z0-9_][a-zA-Z0-9._+-]{0,99}$ ]] && themes+=("$dir")
 done
-printf 'total\t%s\n' "$((${#plugins[@]} + ${#themes[@]}))"
-check_group() {
-  local group=$1 limit=$2 dir i=0 running=0
-  shift 2
-  for dir in "$@"; do
-    { check_one "$dir" >"$work/$group.$i"; printf 'done\t%s\n' "${dir##*/}"; } &
-    ((i++, running++))
-    if (( running >= limit )); then wait -n; ((running--)); fi
-  done
-  wait
-  if (( i )); then
+plugin_count=${#plugins[@]}
+theme_count=${#themes[@]}
+printf 'total\t%s\n' "$((plugin_count + theme_count))"
+
+# A fast group can reuse a slot as soon as the other queue empties.
+# While both have work queued, give each half the slots.
+declare -A workers=()
+declare -A left=([plugin]=$plugin_count [theme]=$theme_count)
+published=0
+finish_group() {
+  local group=$1
+  if [[ -f $work/$group.0 ]]; then
     sort -t$'\t' -k1,1r -k3,3f "$work/$group".*
-  fi >"$work/$group"
+  fi >"$work/$group" || exit 1
+  if (( !published )); then
+    while IFS= read -r row; do printf 'partial\t%s\n' "$row"; done <"$work/$group"
+    printf 'ready\t%s\n' "$group"
+    published=1
+  fi
 }
 
-# Lend unused slots to the larger group.
-slots=$((MAX_JOBS / 2))
-(( ${#themes[@]} < slots )) && slots=$((MAX_JOBS - ${#themes[@]}))
-(( ${#plugins[@]} < slots )) && slots=${#plugins[@]}
-check_group plugin "$slots" "${plugins[@]}" 8>&- &
-plugin_pid=$!
-check_group theme "$((MAX_JOBS - slots))" "${themes[@]}" 8>&- &
-theme_pid=$!
-wait -n -p first "$plugin_pid" "$theme_pid" || exit 1
-if [[ $first == "$plugin_pid" ]]; then
-  group=plugin other=$theme_pid
-else
-  group=theme other=$plugin_pid
-fi
-while IFS= read -r row; do printf 'partial\t%s\n' "$row"; done <"$work/$group"
-printf 'ready\t%s\n' "$group"
-wait "$other" || exit 1
+start_job() {
+  local group=$1 i=$2 dir=$3
+  {
+    check_one "$dir" >"$work/$group.$i" && printf 'done\t%s\n' "${dir##*/}"
+  } 8>&- &
+  workers[$!]=$group
+}
+
+p=0 t=0 active_plugins=0
+for group in plugin theme; do
+  (( left[$group] )) || finish_group "$group"
+done
+while (( left[plugin] + left[theme] )); do
+  while (( ${#workers[@]} < MAX_JOBS && (p < plugin_count || t < theme_count) )); do
+    if (( t == theme_count || (p < plugin_count && active_plugins < MAX_JOBS / 2) )); then
+      start_job plugin "$p" "${plugins[p]}"
+      ((p++, active_plugins++))
+    else
+      start_job theme "$t" "${themes[t]}"
+      ((t++))
+    fi
+  done
+  wait -n -p pid || exit 1
+  group=${workers[$pid]}
+  unset 'workers[$pid]'
+  [[ $group == plugin ]] && ((active_plugins--))
+  (( --left[$group] )) || finish_group "$group"
+done
 
 {
   printf 'checked\t%(%s)T\n' -1

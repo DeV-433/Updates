@@ -357,12 +357,7 @@ Column {
     : phase === "error" ? danger
     : muted
 
-  readonly property var shown: {
-    if (!ctl) return []
-    if (filter === "all") return ctl.updates
-    var f = filter
-    return ctl.updates.filter(function(u) { return u.source === f })
-  }
+  readonly property var packages: ctl ? ctl.updates : []
 
   // The lists use keyed ListModels rather than the arrays themselves, so a
   // re-check or filter change only adds/removes the rows that changed and
@@ -373,17 +368,13 @@ Column {
   ListModel { id: pkgModel }
   ListModel { id: pluginModel }
 
+  // These lists own their models. Retain the last keys to avoid calling
+  // ListModel.get() for every offscreen row on each filter or refresh.
+  property var pkgKeys: []
+  property var pluginKeys: []
+
   function pkgKey(u) { return u.source + "/" + u.name }
-  function modelKeys(model) {
-    var keys = []
-    for (var i = 0; i < model.count; i++) keys.push(model.get(i).key)
-    return keys
-  }
-  // Reorders `model` to `keys` with the fewest removes/inserts/moves.
-  // `cur` (the model's current keys) may be passed in by callers that
-  // already listed them for rowMap(), so each key list is walked once.
-  function syncModel(model, keys, curKeys) {
-    var cur = curKeys || modelKeys(model)
+  function syncModel(model, keys, cur) {
     if (cur.length === keys.length) {
       var same = true
       for (var s = 0; s < cur.length; s++) {
@@ -438,9 +429,8 @@ Column {
   }
   // Lookup for the rows: the new items, plus old entries for rows that are
   // about to be removed so they still render while fading out.
-  function rowMap(oldMap, model, items, keyOf, curKeys) {
+  function rowMap(oldMap, items, keyOf, cur) {
     var m = Object.create(null)
-    var cur = curKeys || modelKeys(model)
     for (var i = 0; i < cur.length; i++) if (oldMap[cur[i]]) m[cur[i]] = oldMap[cur[i]]
     for (var j = 0; j < items.length; j++) m[keyOf(items[j])] = items[j]
     return m
@@ -452,28 +442,37 @@ Column {
     return strings.tn("themes.update", commits).arg(safeName).arg(Commons.I18n.formatNumber(commits))
   }
   function syncPkgs() {
-    var cur = modelKeys(pkgModel)
-    pkgMap = rowMap(pkgMap, pkgModel, shown, pkgKey, cur)
-    syncModel(pkgModel, shown.map(pkgKey), cur)
+    var items = packages, source = filter, keys = []
+    for (var i = 0; i < items.length; i++) {
+      if (source === "all" || items[i].source === source) keys.push(pkgKey(items[i]))
+    }
+    syncModel(pkgModel, keys, pkgKeys)
+    pkgKeys = keys
+  }
+  function refreshPkgs() {
+    // Filters change membership only. Rebuild the lookup on new results,
+    // retaining removed rows until their fade finishes.
+    pkgMap = rowMap(pkgMap, packages, pkgKey, pkgKeys)
+    if (filter !== "all" && packages.length && !packages.some(u => u.source === filter)) {
+      filter = "all"
+      if (initialized) return // onFilterChanged already synced the model
+    }
+    syncPkgs()
   }
   function syncPlugins() {
-    // Every plugin, not just the shown ones, so a status change re-renders its row.
-    var cur = modelKeys(pluginModel)
-    pluginMap = rowMap(pluginMap, pluginModel, ctl ? ctl.pluginUpdates : [], pluginKey, cur)
-    syncModel(pluginModel, shownPlugins.map(pluginKey), cur)
+    pluginMap = rowMap(pluginMap, ctl ? ctl.pluginUpdates : [], pluginKey, pluginKeys)
+    var keys = shownPlugins.map(pluginKey)
+    syncModel(pluginModel, keys, pluginKeys)
+    pluginKeys = keys
   }
   // Bindings may fire while the component is still being built. Seed each
   // model once, then animate only subsequent changes to the visible view.
   property bool initialized: false
-  onShownChanged: {
-    if (!initialized) return
-    // Fall back to "all" when the chosen repo has nothing left in it.
-    if (filter !== "all" && shown.length === 0 && ctl && ctl.updates.length > 0) { filter = "all"; return }
-    syncPkgs()
-  }
+  onPackagesChanged: if (initialized) refreshPkgs()
+  onFilterChanged: if (initialized) syncPkgs()
   onShownPluginsChanged: if (initialized) syncPlugins()
   Component.onCompleted: {
-    syncPkgs()
+    refreshPkgs()
     syncPlugins()
     initialized = true
   }
@@ -933,7 +932,7 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       text: !view.ctl ? "" : strings.t("system.filter").arg(view.ctl.sourceLabel(view.filter).toUpperCase())
-        .arg(Commons.I18n.formatNumber(view.shown.length)).arg(Commons.I18n.formatNumber(view.total))
+        .arg(Commons.I18n.formatNumber(view.pkgKeys.length)).arg(Commons.I18n.formatNumber(view.total))
       color: view.muted
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
@@ -976,7 +975,7 @@ Column {
       y: Style.space(4)
       width: parent.width - Style.space(8)
       // At most 8 rows; more scroll with the wheel.
-      height: Math.min(view.shown.length, 8) * Style.space(30)
+      height: Math.min(view.pkgKeys.length, 8) * Style.space(30)
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       interactive: contentHeight > height
